@@ -26,7 +26,10 @@ export function findNodeLocation(
   return null;
 }
 
-export function isDescendant(ancestor: MindMapNode, candidateId: string): boolean {
+export function isDescendant(
+  ancestor: MindMapNode,
+  candidateId: string,
+): boolean {
   for (const child of ancestor.children) {
     if (child.id === candidateId || isDescendant(child, candidateId)) {
       return true;
@@ -115,8 +118,11 @@ function ensureValidHeadingListOrder(parent: MindMapNode): void {
   }
 
   if (checkboxListsToHoist.length > 0) {
-    const firstHeadingIdx = parent.children.findIndex((c) => c.kind === "heading");
-    const insertAt = firstHeadingIdx === -1 ? parent.children.length : firstHeadingIdx;
+    const firstHeadingIdx = parent.children.findIndex(
+      (c) => c.kind === "heading",
+    );
+    const insertAt =
+      firstHeadingIdx === -1 ? parent.children.length : firstHeadingIdx;
     parent.children.splice(insertAt, 0, ...checkboxListsToHoist);
   }
 }
@@ -212,9 +218,7 @@ export function deleteNode(
 
   const siblings = loc.parent.children;
   const fallbackSelectionId =
-    siblings[loc.index]?.id ??
-    siblings[loc.index - 1]?.id ??
-    loc.parent.id;
+    siblings[loc.index]?.id ?? siblings[loc.index - 1]?.id ?? loc.parent.id;
 
   return { deleted, fallbackSelectionId };
 }
@@ -252,7 +256,8 @@ export function moveNode(
 
   const destParent = freshTarget.parent!;
   normalizeSubtreeUnderParent(sourceLoc.node, destParent);
-  const insertAt = position === "before" ? freshTarget.index : freshTarget.index + 1;
+  const insertAt =
+    position === "before" ? freshTarget.index : freshTarget.index + 1;
   destParent.children.splice(insertAt, 0, sourceLoc.node);
   ensureValidHeadingListOrder(destParent);
   return true;

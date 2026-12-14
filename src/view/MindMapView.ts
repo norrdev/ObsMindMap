@@ -15,11 +15,7 @@ import {
 import { parseMarkdown } from "../document/parser.ts";
 import { serializeMarkdown } from "../document/serializer.ts";
 import type { MindMapDoc } from "../document/types.ts";
-import {
-  getNodePath,
-  HistoryStack,
-  resolveNodeByPath,
-} from "./history.ts";
+import { getNodePath, HistoryStack, resolveNodeByPath } from "./history.ts";
 import { InteractionController } from "./interactions.ts";
 import { MarkmapRenderer } from "./renderer.ts";
 import { CanvasToolbar } from "./toolbar.ts";
@@ -196,13 +192,17 @@ export class MindMapView extends TextFileView {
 
   override setViewData(data: string, clear: boolean): void {
     // Suppress redundant echoes of our own saves (important in split-pane mode)
-    if (!clear && this.lastSavedMarkdown !== null && data === this.lastSavedMarkdown) {
+    if (
+      !clear &&
+      this.lastSavedMarkdown !== null &&
+      data === this.lastSavedMarkdown
+    ) {
       return;
     }
 
     const prevPath =
       !clear && this.selectedId
-        ? getNodePath(this.doc.root, this.selectedId) ?? []
+        ? (getNodePath(this.doc.root, this.selectedId) ?? [])
         : [];
 
     this.data = data;
@@ -213,9 +213,15 @@ export class MindMapView extends TextFileView {
     this.selectedId = nextSelected.id;
 
     if (clear) {
-      this.history.reset(data, getNodePath(this.doc.root, this.selectedId) ?? []);
+      this.history.reset(
+        data,
+        getNodePath(this.doc.root, this.selectedId) ?? [],
+      );
     } else {
-      this.history.push(data, getNodePath(this.doc.root, this.selectedId) ?? []);
+      this.history.push(
+        data,
+        getNodePath(this.doc.root, this.selectedId) ?? [],
+      );
     }
 
     this.toolbar?.updateHistoryState(

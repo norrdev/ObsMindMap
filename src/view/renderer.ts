@@ -36,18 +36,23 @@ export function renderWikiLinks(html: string): string {
   return parts
     .map((part, idx) => {
       if (idx % 2 === 1) return part;
-      return part.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (_, rawTarget: string, rawAlias?: string) => {
-        // markdown-it already HTML-escaped text before this pass; decode once to avoid double-escaping
-        const target = unescapeHtml(rawTarget).trim();
-        const label = unescapeHtml(rawAlias ?? rawTarget).trim();
-        return `<a class="internal-link" data-href="${escapeHtml(target)}">${escapeHtml(label)}</a>`;
-      });
+      return part.replace(
+        /\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g,
+        (_, rawTarget: string, rawAlias?: string) => {
+          // markdown-it already HTML-escaped text before this pass; decode once to avoid double-escaping
+          const target = unescapeHtml(rawTarget).trim();
+          const label = unescapeHtml(rawAlias ?? rawTarget).trim();
+          return `<a class="internal-link" data-href="${escapeHtml(target)}">${escapeHtml(label)}</a>`;
+        },
+      );
     })
     .join("");
 }
 
 export function renderNodeHtml(node: MindMapNode): string {
-  const inlineHtml = renderWikiLinks(sharedTransformer.md.renderInline(node.text));
+  const inlineHtml = renderWikiLinks(
+    sharedTransformer.md.renderInline(node.text),
+  );
   const checkboxHtml =
     node.checkbox === "none"
       ? ""
@@ -74,10 +79,11 @@ export function compileDocToMarkmap(doc: MindMapDoc): {
   let options: Partial<IMarkmapOptions> = {};
   if (doc.frontmatter) {
     try {
-      const transformed = sharedTransformer.transform(`${doc.frontmatter}\n\n# _\n`);
+      const transformed = sharedTransformer.transform(
+        `${doc.frontmatter}\n\n# _\n`,
+      );
       const fm = transformed.frontmatter as
-        | { markmap?: Partial<IMarkmapJSONOptions> }
-        | undefined;
+        { markmap?: Partial<IMarkmapJSONOptions> } | undefined;
       if (fm?.markmap && typeof fm.markmap === "object") {
         options = deriveOptions(fm.markmap);
       }
@@ -154,20 +160,24 @@ export class MarkmapRenderer {
   }
 
   stampNodeIds(): void {
-    this.mm.svg
-      .selectAll<SVGGElement, INode>("g.markmap-node")
-      .each(function (this: SVGGElement, d: INode) {
-        const nodeId = d?.payload?.nodeId;
-        if (typeof nodeId === "string") {
-          this.dataset.nodeId = nodeId;
-        }
-      });
+    this.mm.svg.selectAll<SVGGElement, INode>("g.markmap-node").each(function (
+      this: SVGGElement,
+      d: INode,
+    ) {
+      const nodeId = d?.payload?.nodeId;
+      if (typeof nodeId === "string") {
+        this.dataset.nodeId = nodeId;
+      }
+    });
   }
 
   setSelectedNode(nodeId: string | null): void {
     const nodes = this.svgEl.querySelectorAll<SVGGElement>("g.markmap-node");
     nodes.forEach((g) => {
-      g.classList.toggle("is-selected", nodeId !== null && g.dataset.nodeId === nodeId);
+      g.classList.toggle(
+        "is-selected",
+        nodeId !== null && g.dataset.nodeId === nodeId,
+      );
     });
   }
 
@@ -183,10 +193,15 @@ export class MarkmapRenderer {
     if (!root) return;
     const walk = (node: INode): boolean => {
       if (node.payload?.nodeId === nodeId) {
-        node.content = node.content.replace(/^<input type="checkbox"[^>]*>/, (tag) => {
-          const cleaned = tag.replace(/\s+checked(?=\s*\/?>)/, "");
-          return checked ? cleaned.replace(/\s*\/?>$/, " checked />") : cleaned;
-        });
+        node.content = node.content.replace(
+          /^<input type="checkbox"[^>]*>/,
+          (tag) => {
+            const cleaned = tag.replace(/\s+checked(?=\s*\/?>)/, "");
+            return checked
+              ? cleaned.replace(/\s*\/?>$/, " checked />")
+              : cleaned;
+          },
+        );
         return true;
       }
       return node.children.some(walk);

@@ -135,7 +135,10 @@ export function parseMarkdown(
       // Pop any list items or headings at the same or deeper level
       while (stack.length > 1) {
         const top = stack[stack.length - 1]!.node;
-        if (top.kind === "list" || (top.kind === "heading" && top.headingLevel >= level)) {
+        if (
+          top.kind === "list" ||
+          (top.kind === "heading" && top.headingLevel >= level)
+        ) {
           stack.pop();
         } else {
           break;
@@ -158,7 +161,9 @@ export function parseMarkdown(
     if (listMatch) {
       const indent = measureIndent(listMatch[1] ?? "");
       const marker = listMatch[2] ?? "-";
-      const { text, checkbox, folded } = parseCheckboxAndFold(listMatch[3] ?? "");
+      const { text, checkbox, folded } = parseCheckboxAndFold(
+        listMatch[3] ?? "",
+      );
 
       while (stack.length > 1) {
         const top = stack[stack.length - 1]!;

@@ -74,29 +74,45 @@ describe("resolveKeyboardIntent", () => {
       nodeId: a.id,
     });
     expect(resolveKeyboardIntent(key("Delete"), doc, root.id)).toBeNull();
-    expect(resolveKeyboardIntent(key("Enter", { metaKey: true }), doc, a.id)).toEqual({
+    expect(
+      resolveKeyboardIntent(key("Enter", { metaKey: true }), doc, a.id),
+    ).toEqual({
       type: "toggle-checkbox",
       nodeId: a.id,
     });
-    expect(resolveKeyboardIntent(key("c", { ctrlKey: true }), doc, a.id)).toEqual({
+    expect(
+      resolveKeyboardIntent(key("c", { ctrlKey: true }), doc, a.id),
+    ).toEqual({
       type: "copy",
       nodeId: a.id,
     });
-    expect(resolveKeyboardIntent(key("x", { metaKey: true }), doc, a.id)).toEqual({
+    expect(
+      resolveKeyboardIntent(key("x", { metaKey: true }), doc, a.id),
+    ).toEqual({
       type: "cut",
       nodeId: a.id,
     });
-    expect(resolveKeyboardIntent(key("v", { metaKey: true }), doc, a.id)).toEqual({
+    expect(
+      resolveKeyboardIntent(key("v", { metaKey: true }), doc, a.id),
+    ).toEqual({
       type: "paste",
       nodeId: a.id,
     });
-    expect(resolveKeyboardIntent(key("z", { metaKey: true }), doc, a.id)).toEqual({
+    expect(
+      resolveKeyboardIntent(key("z", { metaKey: true }), doc, a.id),
+    ).toEqual({
       type: "undo",
     });
     expect(
-      resolveKeyboardIntent(key("z", { metaKey: true, shiftKey: true }), doc, a.id),
+      resolveKeyboardIntent(
+        key("z", { metaKey: true, shiftKey: true }),
+        doc,
+        a.id,
+      ),
     ).toEqual({ type: "redo" });
-    expect(resolveKeyboardIntent(key("y", { ctrlKey: true }), doc, a.id)).toEqual({
+    expect(
+      resolveKeyboardIntent(key("y", { ctrlKey: true }), doc, a.id),
+    ).toEqual({
       type: "redo",
     });
   });

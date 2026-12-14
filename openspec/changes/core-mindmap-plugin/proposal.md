@@ -15,6 +15,7 @@ Obsidian users who organize notes as Markmap mind maps can currently only edit t
 ## Capabilities
 
 ### New Capabilities
+
 - `obsidian-plugin-integration`: Obsidian plugin registration, `markmap` frontmatter detection, auto-opening `.md` files in MindMap view, MindMap/Markdown view switching and split-pane synchronization, creating new mind maps from scratch, and `[[WikiLink]]` resolution.
 - `markmap-markdown-document`: Hybrid Markdown-to-tree parser and tree-to-Markdown serializer supporting Markmap headings, lists, checkboxes, YAML frontmatter, fold comments, structural normalization on reparenting/checkbox conversion, and new-document scaffolding.
 - `visual-mindmap-editor`: Markmap SVG rendering with an interactive overlay for single-node selection, FreeMind/XMind keyboard navigation, inline node editing, pointer drag-and-drop, Markdown clipboard copy/cut/paste, independent interactive checkboxes, undo/redo, and a minimal toolbar.

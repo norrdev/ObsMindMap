@@ -13,16 +13,16 @@ import {
   type MindMapHostPlugin,
 } from "./view/MindMapView.ts";
 
-export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugin {
+export default class ObsMindMapPlugin
+  extends Plugin
+  implements MindMapHostPlugin
+{
   /** Tracks leaves explicitly switched to Markdown for a given file path so auto-open doesn't snap back */
   private markdownOptOut = new WeakMap<WorkspaceLeaf, string>();
   private markdownViewsWithAction = new WeakSet<MarkdownView>();
 
   override async onload(): Promise<void> {
-    this.registerView(
-      VIEW_TYPE_MINDMAP,
-      (leaf) => new MindMapView(leaf, this),
-    );
+    this.registerView(VIEW_TYPE_MINDMAP, (leaf) => new MindMapView(leaf, this));
 
     this.addRibbonIcon("git-fork", "Create new MindMap", () => {
       void this.createNewMindMap();
@@ -144,7 +144,10 @@ export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugi
     await this.switchLeafToMindMap(leaf, file.path);
   }
 
-  async switchLeafToMindMap(leaf: WorkspaceLeaf, filePath: string): Promise<void> {
+  async switchLeafToMindMap(
+    leaf: WorkspaceLeaf,
+    filePath: string,
+  ): Promise<void> {
     this.markdownOptOut.delete(leaf);
     await leaf.setViewState({
       type: VIEW_TYPE_MINDMAP,
@@ -152,7 +155,10 @@ export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugi
     });
   }
 
-  async switchLeafToMarkdown(leaf: WorkspaceLeaf, filePath: string): Promise<void> {
+  async switchLeafToMarkdown(
+    leaf: WorkspaceLeaf,
+    filePath: string,
+  ): Promise<void> {
     this.markdownOptOut.set(leaf, filePath);
     await leaf.setViewState({
       type: "markdown",

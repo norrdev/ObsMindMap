@@ -60,7 +60,8 @@ describe("parseMarkdown & serializeMarkdown", () => {
   });
 
   test("preserves fenced code blocks without parsing # inside them as headings", () => {
-    const input = "# Code\n- Example\n```bash\n# not a heading\n- not a list\n```\n";
+    const input =
+      "# Code\n- Example\n```bash\n# not a heading\n- not a list\n```\n";
     const doc = parseMarkdown(input);
     expect(doc.root.children.length).toBe(1);
     expect(doc.root.children[0]!.extraLines).toEqual([

@@ -21,7 +21,10 @@ export type KeyboardIntent =
   | { type: "delete"; nodeId: string }
   | { type: "select"; nodeId: string };
 
-export function computeDropPosition(relY: number, isRoot: boolean): DropPosition {
+export function computeDropPosition(
+  relY: number,
+  isRoot: boolean,
+): DropPosition {
   if (isRoot) return "child";
   if (relY < 0.25) return "before";
   if (relY > 0.75) return "after";
@@ -47,10 +50,14 @@ export function resolveKeyboardIntent(
   const loc = findNodeLocation(doc.root, activeId);
   if (!loc) return null;
 
-  if (mod && key === "Enter") return { type: "toggle-checkbox", nodeId: activeId };
-  if (mod && key.toLowerCase() === "c") return { type: "copy", nodeId: activeId };
-  if (mod && key.toLowerCase() === "x") return { type: "cut", nodeId: activeId };
-  if (mod && key.toLowerCase() === "v") return { type: "paste", nodeId: activeId };
+  if (mod && key === "Enter")
+    return { type: "toggle-checkbox", nodeId: activeId };
+  if (mod && key.toLowerCase() === "c")
+    return { type: "copy", nodeId: activeId };
+  if (mod && key.toLowerCase() === "x")
+    return { type: "cut", nodeId: activeId };
+  if (mod && key.toLowerCase() === "v")
+    return { type: "paste", nodeId: activeId };
 
   switch (key) {
     case "Tab":
@@ -64,7 +71,9 @@ export function resolveKeyboardIntent(
       return { type: "edit", nodeId: activeId };
     case "Delete":
     case "Backspace":
-      return activeId !== doc.root.id ? { type: "delete", nodeId: activeId } : null;
+      return activeId !== doc.root.id
+        ? { type: "delete", nodeId: activeId }
+        : null;
     case "ArrowLeft":
       return loc.parent ? { type: "select", nodeId: loc.parent.id } : null;
     case "ArrowRight":

@@ -18,22 +18,28 @@ describe("Markmap renderer compilation & WikiLinks", () => {
     expect(pureTask.payload?.nodeId).toBe(taskNode.id);
     expect(pureTask.payload?.fold).toBe(1);
     expect(pureTask.content).toContain('data-mm-checkbox="1"');
-    expect(pureTask.children[0]!.payload?.nodeId).toBe(taskNode.children[0]!.id);
+    expect(pureTask.children[0]!.payload?.nodeId).toBe(
+      taskNode.children[0]!.id,
+    );
   });
 
   test("converts [[WikiLink]] and [[Target|Alias]] while ignoring code spans", () => {
     const html = renderWikiLinks(
       "See [[My Note]] and [[Folder/Page|Custom Label]] and `[[Ignored]]`",
     );
-    expect(html).toContain('<a class="internal-link" data-href="My Note">My Note</a>');
+    expect(html).toContain(
+      '<a class="internal-link" data-href="My Note">My Note</a>',
+    );
     expect(html).toContain(
       '<a class="internal-link" data-href="Folder/Page">Custom Label</a>',
     );
     // When rendered through markdown-it, backticks become <code>...</code>
     const withCode = renderWikiLinks(
-      'Link [[One]] and <code>[[NotLink]]</code> and <pre>[[AlsoNot]]</pre>',
+      "Link [[One]] and <code>[[NotLink]]</code> and <pre>[[AlsoNot]]</pre>",
     );
-    expect(withCode).toContain('<a class="internal-link" data-href="One">One</a>');
+    expect(withCode).toContain(
+      '<a class="internal-link" data-href="One">One</a>',
+    );
     expect(withCode).toContain("<code>[[NotLink]]</code>");
     expect(withCode).toContain("<pre>[[AlsoNot]]</pre>");
   });
@@ -42,7 +48,9 @@ describe("Markmap renderer compilation & WikiLinks", () => {
     const doc = parseMarkdown("# Root\n- Check [[R&D|Q&A]]\n");
     const { root } = compileDocToMarkmap(doc);
     const html = root.children[0]!.content;
-    expect(html).toContain('<a class="internal-link" data-href="R&amp;D">Q&amp;A</a>');
+    expect(html).toContain(
+      '<a class="internal-link" data-href="R&amp;D">Q&amp;A</a>',
+    );
     expect(html).not.toContain("&amp;amp;");
   });
 });

@@ -89,7 +89,10 @@ export class InteractionController {
     const target = e.target as HTMLElement | null;
 
     // Checkbox click: toggle independently in place without re-rendering/jumping the map
-    if (target instanceof HTMLInputElement && target.dataset.mmCheckbox === "1") {
+    if (
+      target instanceof HTMLInputElement &&
+      target.dataset.mmCheckbox === "1"
+    ) {
       e.stopPropagation();
       const nodeId = target.dataset.nodeId ?? this.getNodeIdFromEvent(e);
       if (nodeId) {
@@ -143,7 +146,10 @@ export class InteractionController {
 
     const menu = new Menu();
     menu.addItem((item) =>
-      item.setTitle("Add child").setIcon("plus").onClick(() => this.cb.onAddChild(nodeId)),
+      item
+        .setTitle("Add child")
+        .setIcon("plus")
+        .onClick(() => this.cb.onAddChild(nodeId)),
     );
     if (!isRoot) {
       menu.addItem((item) =>
@@ -154,13 +160,18 @@ export class InteractionController {
       );
     }
     menu.addItem((item) =>
-      item.setTitle("Edit").setIcon("pencil").onClick(() => this.startInlineEdit(nodeId)),
+      item
+        .setTitle("Edit")
+        .setIcon("pencil")
+        .onClick(() => this.startInlineEdit(nodeId)),
     );
     menu.addSeparator();
     if (!isRoot) {
       menu.addItem((item) =>
         item
-          .setTitle(loc.node.checkbox === "none" ? "Add checkbox" : "Toggle checkbox")
+          .setTitle(
+            loc.node.checkbox === "none" ? "Add checkbox" : "Toggle checkbox",
+          )
           .setIcon("check-square")
           .onClick(() => this.cb.onToggleCheckbox(nodeId)),
       );
@@ -175,20 +186,32 @@ export class InteractionController {
       menu.addSeparator();
     }
     menu.addItem((item) =>
-      item.setTitle("Copy").setIcon("copy").onClick(() => void this.cb.onCopy(nodeId)),
+      item
+        .setTitle("Copy")
+        .setIcon("copy")
+        .onClick(() => void this.cb.onCopy(nodeId)),
     );
     if (!isRoot) {
       menu.addItem((item) =>
-        item.setTitle("Cut").setIcon("scissors").onClick(() => void this.cb.onCut(nodeId)),
+        item
+          .setTitle("Cut")
+          .setIcon("scissors")
+          .onClick(() => void this.cb.onCut(nodeId)),
       );
     }
     menu.addItem((item) =>
-      item.setTitle("Paste as child").setIcon("clipboard").onClick(() => void this.cb.onPaste(nodeId)),
+      item
+        .setTitle("Paste as child")
+        .setIcon("clipboard")
+        .onClick(() => void this.cb.onPaste(nodeId)),
     );
     if (!isRoot) {
       menu.addSeparator();
       menu.addItem((item) =>
-        item.setTitle("Delete").setIcon("trash").onClick(() => this.cb.onDelete(nodeId)),
+        item
+          .setTitle("Delete")
+          .setIcon("trash")
+          .onClick(() => this.cb.onDelete(nodeId)),
       );
     }
 
@@ -223,7 +246,10 @@ export class InteractionController {
     const width = Math.min(maxWidth, desiredWidth);
     const left = Math.max(
       8,
-      Math.min(nodeRect.left - containerRect.left, containerRect.width - width - 8),
+      Math.min(
+        nodeRect.left - containerRect.left,
+        containerRect.width - width - 8,
+      ),
     );
     textarea.style.left = `${left}px`;
     textarea.style.width = `${width}px`;
