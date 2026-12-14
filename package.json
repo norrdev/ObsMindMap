@@ -1,10 +1,11 @@
 {
   "name": "obsmindmap",
+  "author": "norr.dev",
   "version": "0.1.0",
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "bun run build.ts",
+    "build": "bun build src/main.ts --outfile=main.js --format=cjs --target=browser --minify --external=obsidian --external=electron",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"
   },
