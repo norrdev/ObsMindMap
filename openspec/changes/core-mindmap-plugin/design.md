@@ -63,7 +63,7 @@ Obsidian plugins ship as a CommonJS `main.js` bundle alongside `manifest.json` a
 - **Alternative considered**: `remark-parse` + `remark-stringify`. Rejected because remark reformats inline Markdown, escapes characters unexpectedly, and adds significant bundle weight for a narrow outline structure.
 
 ### 3. Node identity mapping between `MindMapDoc` and `markmap-view`
-- **Decision**: Assign each `MindMapNode` a stable runtime `id`. Rather than re-parsing serialized Markdown through `markmap-lib` blindly, inject/attach `nodeId` onto the `IPureNode` payload (or match by deterministic tree path during compilation from `MindMapDoc` -> `IPureNode`) and reflect `data-node-id` on rendered `<g class="markmap-node">` elements.
+- **Decision**: Assign each `MindMapNode` a stable runtime `id`. Rather than re-parsing serialized Markdown through `markmap-lib` blindly, inject/attach `nodeId` onto the `IPureNode` payload (or match by deterministic tree path during compilation from `MindMapDoc` -> `IPureNode`) and reflect `data-node-id` on rendered `<g class="markmap-node">` elements. Wrap `mm.renderData` so `stampNodeIds()` runs after every internal Markmap render (such as clicking a fold circle to reveal hidden children).
 - **Rationale**: Guarantees 1-to-1 lookup from any SVG pointer event (click, double-click, checkbox click, drag start/drop target) to the exact `MindMapNode` in `MindMapDoc`, even when sibling nodes have identical text.
 - **Alternative considered**: Matching nodes by text content or source line numbers. Rejected because duplicate labels break text matching and line numbers shift on every edit.
 
@@ -84,6 +84,8 @@ Obsidian plugins ship as a CommonJS `main.js` bundle alongside `manifest.json` a
 ## Risks / Trade-offs
 
 - **Viewport jump on re-render** → Preserve the current D3 zoom transform (`svg.__zoom`) across visual edits instead of calling `mm.fit()` on every mutation; only call `fit()` on initial load or explicit toolbar click.
+- **Full re-render jump on checkbox click** → Clicking an existing checkbox mutates the document, saves, and updates Markmap's in-memory `node.content` in place (`syncCheckboxState`) without calling `mm.setData()`, avoiding a full SVG re-render/transition.
+- **D3 `dblclick.zoom` intercepting node inline edit** → Register the node `dblclick` listener in capture phase (`addEventListener("dblclick", ..., true)`) with `stopImmediatePropagation()` when targeting a `g.markmap-node` so double-clicking a topic opens inline editing before `d3-zoom` can zoom the canvas.
 - **D3 zoom/pan conflicting with node drag-and-drop** → Call `event.stopPropagation()` on `pointerdown` over a draggable node (excluding collapse circles, links, and checkboxes) and activate drag only after a small pointer movement threshold (e.g., 5px) so normal clicks select and canvas drags still pan.
 - **Obsidian `[[WikiLink]]` rendering inside `markmap-lib`** → `markmap-lib` does not natively resolve Obsidian wiki-links. Add a lightweight pre-transform or `markdown-it` inline rule that renders `[[Target|Alias]]` as `<a class="internal-link" data-href="Target">Alias</a>` and handle clicks via `app.workspace.openLinkText(...)`.
 - **External Markdown edits with unsupported syntax** → Preserve YAML frontmatter verbatim and attach unrecognized non-empty lines as continuation content of the preceding node rather than dropping text.

@@ -20,7 +20,7 @@ export interface InteractionCallbacks {
   onEditText: (nodeId: string, newText: string) => void;
   onDelete: (nodeId: string) => void;
   onMove: (sourceId: string, targetId: string, position: DropPosition) => void;
-  onToggleCheckbox: (nodeId: string) => void;
+  onToggleCheckbox: (nodeId: string, inPlace?: boolean) => void;
   onRemoveCheckbox: (nodeId: string) => void;
   onCopy: (nodeId: string) => Promise<void>;
   onCut: (nodeId: string) => Promise<void>;
@@ -69,7 +69,8 @@ export class InteractionController {
     this.container.appendChild(this.dropIndicatorEl);
 
     this.svgEl.addEventListener("click", this.handleSvgClick);
-    this.svgEl.addEventListener("dblclick", this.handleSvgDblClick);
+    // Capture phase so double-click on a node opens inline edit before d3-zoom's dblclick.zoom
+    this.svgEl.addEventListener("dblclick", this.handleSvgDblClick, true);
     this.svgEl.addEventListener("contextmenu", this.handleContextMenu);
     this.svgEl.addEventListener("pointerdown", this.handlePointerDown, true);
     window.addEventListener("pointermove", this.handlePointerMove);
@@ -86,12 +87,12 @@ export class InteractionController {
   private handleSvgClick = (e: MouseEvent): void => {
     const target = e.target as HTMLElement | null;
 
-    // Checkbox click: toggle independently without selecting/editing
+    // Checkbox click: toggle independently in place without re-rendering/jumping the map
     if (target instanceof HTMLInputElement && target.dataset.mmCheckbox === "1") {
       e.stopPropagation();
       const nodeId = target.dataset.nodeId ?? this.getNodeIdFromEvent(e);
       if (nodeId) {
-        this.cb.onToggleCheckbox(nodeId);
+        this.cb.onToggleCheckbox(nodeId, true);
       }
       return;
     }
@@ -121,6 +122,7 @@ export class InteractionController {
     if (nodeId) {
       e.preventDefault();
       e.stopPropagation();
+      e.stopImmediatePropagation();
       this.cb.onSelect(nodeId);
       this.startInlineEdit(nodeId);
     }
@@ -475,7 +477,7 @@ export class InteractionController {
     this.endDragVisuals();
     this.dropIndicatorEl.remove();
     this.svgEl.removeEventListener("click", this.handleSvgClick);
-    this.svgEl.removeEventListener("dblclick", this.handleSvgDblClick);
+    this.svgEl.removeEventListener("dblclick", this.handleSvgDblClick, true);
     this.svgEl.removeEventListener("contextmenu", this.handleContextMenu);
     this.svgEl.removeEventListener("pointerdown", this.handlePointerDown, true);
     window.removeEventListener("pointermove", this.handlePointerMove);

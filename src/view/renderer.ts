@@ -177,6 +177,23 @@ export class MarkmapRenderer {
     );
   }
 
+  /** Updates checkbox state in Markmap's in-memory tree without triggering a full re-render/jump */
+  syncCheckboxState(nodeId: string, checked: boolean): void {
+    const root = this.mm.state.data;
+    if (!root) return;
+    const walk = (node: INode): boolean => {
+      if (node.payload?.nodeId === nodeId) {
+        const cleaned = node.content.replace(/\s+checked(?=\s*\/?>)/, "");
+        node.content = checked
+          ? cleaned.replace(/(<input type="checkbox"[^>]*?)\s*\/?>/, "$1 checked />")
+          : cleaned;
+        return true;
+      }
+      return node.children.some(walk);
+    };
+    walk(root);
+  }
+
   async fit(): Promise<void> {
     await this.mm.fit();
   }

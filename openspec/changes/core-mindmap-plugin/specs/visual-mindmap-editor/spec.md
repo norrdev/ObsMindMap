@@ -29,7 +29,7 @@ The visual editor SHALL allow editing the raw Markdown text of any selected node
 
 #### Scenario: Editing a node inline
 - **WHEN** the user double-clicks a node or presses `F2` on a selected node
-- **THEN** an inline text input appears over the node pre-filled with the node's raw Markdown text; pressing `Enter` commits the change to the document and re-renders the map, while pressing `Escape` cancels without modifying the document
+- **THEN** an inline text input appears over the node without triggering canvas zoom, pre-filled with the node's raw Markdown text; pressing `Enter` commits the change to the document and re-renders the map, while pressing `Escape` cancels without modifying the document
 
 ### Requirement: Drag-and-drop branch reorganization
 The visual editor SHALL allow dragging a node (along with its entire subtree) using pointer drag-and-drop and dropping it before a target node, after a target node, or as a child of a target node.
@@ -62,7 +62,7 @@ The visual editor SHALL render Markdown task checkboxes (`- [ ]` / `- [x]`) as c
 
 #### Scenario: Toggling a checkbox by clicking
 - **WHEN** the user clicks a checkbox inside a mind map node
-- **THEN** that node's checkbox state toggles independently between unchecked (`- [ ]`) and checked (`- [x]`) in the underlying `.md` file without altering parent or child checkbox states
+- **THEN** that node's checkbox state toggles independently in place between unchecked (`- [ ]`) and checked (`- [x]`) in the underlying `.md` file without altering parent or child checkbox states and without re-animating or shifting the mind map layout
 
 #### Scenario: Adding or removing a checkbox on a node
 - **WHEN** the user triggers the toggle-checkbox shortcut (`Cmd/Ctrl+Enter`) or context menu action on a selected node

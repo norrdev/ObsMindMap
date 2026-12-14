@@ -4,6 +4,7 @@ import {
   addSiblingNode,
   deleteNode,
   exportNodeToClipboard,
+  findNodeLocation,
   moveNode,
   pasteMarkdownUnderNode,
   removeCheckbox,
@@ -121,9 +122,20 @@ export class MindMapView extends TextFileView {
             void this.commitMutation(sourceId);
           }
         },
-        onToggleCheckbox: (nodeId) => {
+        onToggleCheckbox: (nodeId, inPlace = false) => {
           if (toggleCheckboxState(this.doc, nodeId)) {
-            void this.commitMutation(nodeId);
+            if (inPlace) {
+              const loc = findNodeLocation(this.doc.root, nodeId);
+              if (loc) {
+                this.renderer?.syncCheckboxState(
+                  nodeId,
+                  loc.node.checkbox === "checked",
+                );
+              }
+              void this.commitMutation(nodeId, false, true);
+            } else {
+              void this.commitMutation(nodeId);
+            }
           }
         },
         onRemoveCheckbox: (nodeId) => {
@@ -235,6 +247,7 @@ export class MindMapView extends TextFileView {
   private async commitMutation(
     nextSelectedId: string,
     startInlineEdit = false,
+    skipRender = false,
   ): Promise<void> {
     const markdown = serializeMarkdown(this.doc);
     this.data = markdown;
@@ -249,7 +262,9 @@ export class MindMapView extends TextFileView {
     );
 
     this.requestSave();
-    await this.renderCurrent(false);
+    if (!skipRender) {
+      await this.renderCurrent(false);
+    }
 
     if (startInlineEdit) {
       this.interactions?.startInlineEdit(nextSelectedId);
