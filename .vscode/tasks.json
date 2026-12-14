@@ -1,0 +1,42 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "bun lint",
+      "type": "shell",
+      "command": "/Users/dennis/.bun/bin/bun lint --format=unix src",
+      "group": "test",
+      "problemMatcher": {
+        "owner": "bun-lint",
+        "fileLocation": ["autoDetect", "${workspaceFolder}"],
+        "pattern": {
+          "regexp": "^(.*):(\\d+):(\\d+):\\s+(.*)\\s+\\[(Error|Warning)/(.*)\\]$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4,
+          "severity": 5,
+          "code": 6
+        }
+      }
+    },
+    {
+      "label": "bun lint --fix",
+      "type": "shell",
+      "command": "/Users/dennis/.bun/bin/bun lint --fix src",
+      "problemMatcher": []
+    },
+    {
+      "label": "bun fmt",
+      "type": "shell",
+      "command": "/Users/dennis/.bun/bin/bun fmt",
+      "problemMatcher": []
+    },
+    {
+      "label": "bun check",
+      "type": "shell",
+      "command": "/Users/dennis/.bun/bin/bun check",
+      "problemMatcher": "$tsc"
+    }
+  ]
+}

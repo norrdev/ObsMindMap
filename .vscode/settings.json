@@ -1,0 +1,18 @@
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "jkillian.custom-local-formatters",
+  "customLocalFormatters.formatters": [
+    {
+      "command": "/Users/dennis/.bun/bin/bun fmt --stdin-filepath=${file}",
+      "languages": [
+        "typescript",
+        "javascript",
+        "json",
+        "jsonc",
+        "css",
+        "markdown",
+        "yaml"
+      ]
+    }
+  ]
+}
