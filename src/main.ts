@@ -16,6 +16,8 @@ import {
 export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugin {
   /** Tracks leaves explicitly switched to Markdown for a given file path so auto-open doesn't snap back */
   private markdownOptOut = new WeakMap<WorkspaceLeaf, string>();
+  private markdownViewsWithAction = new WeakSet<MarkdownView>();
+  private injectedActions: HTMLElement[] = [];
 
   override async onload(): Promise<void> {
     this.registerView(
@@ -83,18 +85,49 @@ export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugi
       }),
     );
 
-    // Auto-open .md files with `markmap` frontmatter in MindMap view
+    // Auto-open .md files with `markmap` frontmatter and add header switch button to Markdown views
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (leaf.view instanceof MarkdownView) {
+        this.ensureMarkdownHeaderAction(leaf.view);
+      }
+    });
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
-        if (leaf) void this.maybeAutoOpenMindMap(leaf);
+        if (!leaf) return;
+        if (leaf.view instanceof MarkdownView) {
+          this.ensureMarkdownHeaderAction(leaf.view);
+        }
+        void this.maybeAutoOpenMindMap(leaf);
       }),
     );
     this.registerEvent(
       this.app.workspace.on("file-open", () => {
         const leaf = this.app.workspace.getMostRecentLeaf();
-        if (leaf) void this.maybeAutoOpenMindMap(leaf);
+        if (!leaf) return;
+        if (leaf.view instanceof MarkdownView) {
+          this.ensureMarkdownHeaderAction(leaf.view);
+        }
+        void this.maybeAutoOpenMindMap(leaf);
       }),
     );
+  }
+
+  override onunload(): void {
+    for (const el of this.injectedActions) {
+      el.remove();
+    }
+    this.injectedActions = [];
+  }
+
+  private ensureMarkdownHeaderAction(view: MarkdownView): void {
+    if (this.markdownViewsWithAction.has(view)) return;
+    this.markdownViewsWithAction.add(view);
+    const actionEl = view.addAction("git-fork", "Open as MindMap", () => {
+      if (view.file) {
+        void this.switchLeafToMindMap(view.leaf, view.file.path);
+      }
+    });
+    this.injectedActions.push(actionEl);
   }
 
   private hasMarkmapFrontmatter(file: TFile): boolean {

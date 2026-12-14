@@ -37,4 +37,12 @@ describe("Markmap renderer compilation & WikiLinks", () => {
     expect(withCode).toContain("<code>[[NotLink]]</code>");
     expect(withCode).toContain("<pre>[[AlsoNot]]</pre>");
   });
+
+  test("does not double-escape HTML entities inside [[WikiLink]]", () => {
+    const doc = parseMarkdown("# Root\n- Check [[R&D|Q&A]]\n");
+    const { root } = compileDocToMarkmap(doc);
+    const html = root.children[0]!.content;
+    expect(html).toContain('<a class="internal-link" data-href="R&amp;D">Q&amp;A</a>');
+    expect(html).not.toContain("&amp;amp;");
+  });
 });

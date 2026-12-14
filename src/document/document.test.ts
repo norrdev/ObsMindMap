@@ -100,11 +100,9 @@ describe("tree mutation operations", () => {
   });
 
   test("normalizes headings to list items when reparented under a list item", () => {
-    const doc = parseMarkdown("# Root\n## Section\n### Sub\n- Leaf\n");
-    const section = doc.root.children[0]!;
-    const leaf = doc.root.children[0]!.children[0]!.children[0]!;
-    // Move leaf to root first, then move section under leaf
-    expect(moveNode(doc, leaf.id, doc.root.id, "child")).toBe(true);
+    const doc = parseMarkdown("# Root\n- Leaf\n## Section\n### Sub\n");
+    const leaf = doc.root.children[0]!;
+    const section = doc.root.children[1]!;
     expect(moveNode(doc, section.id, leaf.id, "child")).toBe(true);
 
     expect(serializeMarkdown(doc)).toBe(
@@ -162,5 +160,33 @@ describe("tree mutation operations", () => {
     expect(serializeMarkdown(doc)).toBe(
       "# Root\n- Source\n  - [x] Done\n- Target\n  - Source\n    - [x] Done\n",
     );
+  });
+
+  test("preserves fenced code block at the top of a file before any heading or list", () => {
+    const input = "```ts\nconst x = 1;\n```\n- After\n";
+    const doc = parseMarkdown(input);
+    const out = serializeMarkdown(doc);
+    expect(out).toContain("```ts\nconst x = 1;\n```");
+    expect(out).toContain("- After");
+  });
+
+  test("promotes virtual root to H1 when edited so the title persists", () => {
+    const doc = parseMarkdown("- Alpha\n- Beta\n", "Notes");
+    expect(doc.isVirtualRoot).toBe(true);
+    expect(updateNodeText(doc, doc.root.id, "My Map")).toBe(true);
+    expect(doc.isVirtualRoot).toBe(false);
+    expect(serializeMarkdown(doc)).toBe("# My Map\n- Alpha\n- Beta\n");
+  });
+
+  test("keeps valid heading/list order when adding child after heading siblings under # Root", () => {
+    const doc = parseMarkdown("# Root\n## Branch A\n");
+    const added = addChildNode(doc, doc.root.id, "Branch B");
+    expect(added).not.toBeNull();
+    const saved = serializeMarkdown(doc);
+    expect(saved).toBe("# Root\n## Branch A\n## Branch B\n");
+    // Re-parse confirms Branch B stays a direct child of Root, not swallowed under Branch A
+    const reparsed = parseMarkdown(saved);
+    expect(reparsed.root.children.length).toBe(2);
+    expect(reparsed.root.children[1]!.text).toBe("Branch B");
   });
 });

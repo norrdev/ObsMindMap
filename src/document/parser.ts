@@ -95,9 +95,12 @@ export function parseMarkdown(
       } else if (marker[0] === inFence) {
         inFence = null;
       }
-      if (lastNode) {
-        lastNode.extraLines.push(line);
+      if (!lastNode) {
+        const node = createNode({ kind: "list", listMarker: "-", text: "" });
+        virtualRoot.children.push(node);
+        lastNode = node;
       }
+      lastNode.extraLines.push(line);
       continue;
     }
 

@@ -18,6 +18,15 @@ function escapeHtml(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function unescapeHtml(str: string): string {
+  return str
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&gt;/g, ">")
+    .replace(/&lt;/g, "<")
+    .replace(/&amp;/g, "&");
+}
+
 /**
  * Replaces Obsidian [[Target]] and [[Target|Alias]] links outside <code>/<pre> tags.
  */
@@ -28,8 +37,9 @@ export function renderWikiLinks(html: string): string {
     .map((part, idx) => {
       if (idx % 2 === 1) return part;
       return part.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (_, rawTarget: string, rawAlias?: string) => {
-        const target = rawTarget.trim();
-        const label = (rawAlias ?? rawTarget).trim();
+        // markdown-it already HTML-escaped text before this pass; decode once to avoid double-escaping
+        const target = unescapeHtml(rawTarget).trim();
+        const label = unescapeHtml(rawAlias ?? rawTarget).trim();
         return `<a class="internal-link" data-href="${escapeHtml(target)}">${escapeHtml(label)}</a>`;
       });
     })
@@ -109,6 +119,13 @@ export class MarkmapRenderer {
       autoFit: false,
       duration: 200,
     });
+
+    // Re-stamp data-node-id after any internal Markmap render (e.g. clicking a fold circle)
+    const origRenderData = this.mm.renderData.bind(this.mm);
+    this.mm.renderData = async (...args) => {
+      await origRenderData(...args);
+      this.stampNodeIds();
+    };
 
     this.clickHandler = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;

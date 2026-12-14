@@ -84,6 +84,43 @@ function shiftHeadingLevels(node: MindMapNode, delta: number): void {
   }
 }
 
+/**
+ * In Markdown, a list item emitted after a heading sibling under the same
+ * heading parent gets absorbed into that preceding heading on re-parse.
+ * Keep list items with checkboxes before headings, and promote plain list
+ * items after a heading to child headings when heading depth allows.
+ */
+function ensureValidHeadingListOrder(parent: MindMapNode): void {
+  if (parent.kind !== "heading") return;
+  let seenHeading = false;
+  const checkboxListsToHoist: MindMapNode[] = [];
+
+  for (let i = 0; i < parent.children.length; i++) {
+    const child = parent.children[i]!;
+    if (child.kind === "heading") {
+      seenHeading = true;
+      continue;
+    }
+    if (!seenHeading || child.kind !== "list") continue;
+
+    if (child.checkbox === "none" && parent.headingLevel < 6) {
+      child.kind = "heading";
+      child.headingLevel = parent.headingLevel + 1;
+      child.listMarker = "";
+    } else {
+      checkboxListsToHoist.push(child);
+      parent.children.splice(i, 1);
+      i--;
+    }
+  }
+
+  if (checkboxListsToHoist.length > 0) {
+    const firstHeadingIdx = parent.children.findIndex((c) => c.kind === "heading");
+    const insertAt = firstHeadingIdx === -1 ? parent.children.length : firstHeadingIdx;
+    parent.children.splice(insertAt, 0, ...checkboxListsToHoist);
+  }
+}
+
 export function addChildNode(
   doc: MindMapDoc,
   parentId: string,
@@ -92,11 +129,22 @@ export function addChildNode(
   const loc = findNodeLocation(doc.root, parentId);
   if (!loc) return null;
 
-  const child = createNode({
-    kind: "list",
-    listMarker: "-",
-    text,
-  });
+  const hasHeadingChild =
+    loc.node.kind === "heading" &&
+    loc.node.headingLevel < 6 &&
+    loc.node.children.some((c) => c.kind === "heading");
+
+  const child = hasHeadingChild
+    ? createNode({
+        kind: "heading",
+        headingLevel: loc.node.headingLevel + 1,
+        text,
+      })
+    : createNode({
+        kind: "list",
+        listMarker: "-",
+        text,
+      });
   loc.node.folded = false;
   loc.node.children.push(child);
   return child;
@@ -135,6 +183,19 @@ export function updateNodeText(
   const loc = findNodeLocation(doc.root, nodeId);
   if (!loc) return false;
   loc.node.text = newText;
+
+  // Promote virtual root to a real H1 heading so the edited title is persisted
+  if (doc.isVirtualRoot && nodeId === doc.root.id) {
+    doc.root.kind = "heading";
+    doc.root.headingLevel = 1;
+    doc.isVirtualRoot = false;
+    for (const child of doc.root.children) {
+      if (child.kind === "heading" && child.headingLevel <= 1) {
+        normalizeSubtreeUnderParent(child, doc.root);
+      }
+    }
+    ensureValidHeadingListOrder(doc.root);
+  }
   return true;
 }
 
@@ -185,6 +246,7 @@ export function moveNode(
     freshTarget.node.folded = false;
     normalizeSubtreeUnderParent(sourceLoc.node, freshTarget.node);
     freshTarget.node.children.push(sourceLoc.node);
+    ensureValidHeadingListOrder(freshTarget.node);
     return true;
   }
 
@@ -192,6 +254,7 @@ export function moveNode(
   normalizeSubtreeUnderParent(sourceLoc.node, destParent);
   const insertAt = position === "before" ? freshTarget.index : freshTarget.index + 1;
   destParent.children.splice(insertAt, 0, sourceLoc.node);
+  ensureValidHeadingListOrder(destParent);
   return true;
 }
 
@@ -206,6 +269,9 @@ export function toggleCheckboxState(doc: MindMapDoc, nodeId: string): boolean {
       convertSubtreeToList(node);
     }
     node.checkbox = "unchecked";
+    if (loc.parent) {
+      ensureValidHeadingListOrder(loc.parent);
+    }
   } else {
     node.checkbox = node.checkbox === "checked" ? "unchecked" : "checked";
   }
@@ -251,5 +317,6 @@ export function pasteMarkdownUnderNode(
     normalizeSubtreeUnderParent(node, parentLoc.node);
     parentLoc.node.children.push(node);
   }
+  ensureValidHeadingListOrder(parentLoc.node);
   return nodesToInsert;
 }

@@ -5,6 +5,10 @@ import {
   type DropPosition,
 } from "../document/ops.ts";
 import type { MindMapDoc } from "../document/types.ts";
+import {
+  computeDropPosition,
+  resolveKeyboardIntent,
+} from "./interaction-logic.ts";
 import type { MarkmapRenderer } from "./renderer.ts";
 
 export interface InteractionCallbacks {
@@ -263,95 +267,47 @@ export class InteractionController {
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (this.editingNodeId !== null) return;
 
-    const mod = e.metaKey || e.ctrlKey;
-    const key = e.key;
+    const intent = resolveKeyboardIntent(
+      e,
+      this.cb.getDoc(),
+      this.cb.getSelectedId(),
+    );
+    if (!intent) return;
+    e.preventDefault();
 
-    if (mod && key.toLowerCase() === "z") {
-      e.preventDefault();
-      if (e.shiftKey) this.cb.onRedo();
-      else this.cb.onUndo();
-      return;
-    }
-    if (mod && key.toLowerCase() === "y") {
-      e.preventDefault();
-      this.cb.onRedo();
-      return;
-    }
-
-    const doc = this.cb.getDoc();
-    const selectedId = this.cb.getSelectedId() ?? doc.root.id;
-    const loc = findNodeLocation(doc.root, selectedId);
-    if (!loc) return;
-
-    if (mod && key === "Enter") {
-      e.preventDefault();
-      this.cb.onToggleCheckbox(selectedId);
-      return;
-    }
-    if (mod && key.toLowerCase() === "c") {
-      e.preventDefault();
-      void this.cb.onCopy(selectedId);
-      return;
-    }
-    if (mod && key.toLowerCase() === "x") {
-      e.preventDefault();
-      void this.cb.onCut(selectedId);
-      return;
-    }
-    if (mod && key.toLowerCase() === "v") {
-      e.preventDefault();
-      void this.cb.onPaste(selectedId);
-      return;
-    }
-
-    switch (key) {
-      case "Tab":
-      case "Insert":
-        e.preventDefault();
-        this.cb.onAddChild(selectedId);
+    switch (intent.type) {
+      case "undo":
+        this.cb.onUndo();
         return;
-      case "Enter":
-        e.preventDefault();
-        if (selectedId === doc.root.id) {
-          this.cb.onAddChild(selectedId);
-        } else {
-          this.cb.onAddSibling(selectedId);
-        }
+      case "redo":
+        this.cb.onRedo();
         return;
-      case "F2":
-        e.preventDefault();
-        this.startInlineEdit(selectedId);
+      case "toggle-checkbox":
+        this.cb.onToggleCheckbox(intent.nodeId);
         return;
-      case "Delete":
-      case "Backspace":
-        if (selectedId !== doc.root.id) {
-          e.preventDefault();
-          this.cb.onDelete(selectedId);
-        }
+      case "copy":
+        void this.cb.onCopy(intent.nodeId);
         return;
-      case "ArrowLeft":
-        if (loc.parent) {
-          e.preventDefault();
-          this.cb.onSelect(loc.parent.id);
-        }
+      case "cut":
+        void this.cb.onCut(intent.nodeId);
         return;
-      case "ArrowRight":
-        if (loc.node.children.length > 0) {
-          e.preventDefault();
-          this.cb.onSelect(loc.node.children[0]!.id);
-        }
+      case "paste":
+        void this.cb.onPaste(intent.nodeId);
         return;
-      case "ArrowUp":
-        if (loc.parent && loc.index > 0) {
-          e.preventDefault();
-          this.cb.onSelect(loc.parent.children[loc.index - 1]!.id);
-        }
+      case "add-child":
+        this.cb.onAddChild(intent.nodeId);
         return;
-      case "ArrowDown":
-        if (loc.parent && loc.index < loc.parent.children.length - 1) {
-          e.preventDefault();
-          this.cb.onSelect(loc.parent.children[loc.index + 1]!.id);
-        }
+      case "add-sibling":
+        this.cb.onAddSibling(intent.nodeId);
+        return;
+      case "edit":
+        this.startInlineEdit(intent.nodeId);
+        return;
+      case "delete":
+        this.cb.onDelete(intent.nodeId);
+        return;
+      case "select":
+        this.cb.onSelect(intent.nodeId);
         return;
     }
   };
@@ -434,17 +390,7 @@ export class InteractionController {
     const fo = targetG.querySelector("foreignObject") ?? targetG;
     const rect = fo.getBoundingClientRect();
     const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-
-    let position: DropPosition;
-    if (targetId === doc.root.id) {
-      position = "child";
-    } else if (relY < 0.25) {
-      position = "before";
-    } else if (relY > 0.75) {
-      position = "after";
-    } else {
-      position = "child";
-    }
+    const position = computeDropPosition(relY, targetId === doc.root.id);
 
     this.drag.targetId = targetId;
     this.drag.position = position;

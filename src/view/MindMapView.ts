@@ -36,7 +36,6 @@ export class MindMapView extends TextFileView {
   private lastSavedMarkdown: string | null = null;
   private history = new HistoryStack(100);
 
-  private containerElRoot: HTMLDivElement | null = null;
   private renderer: MarkmapRenderer | null = null;
   private interactions: InteractionController | null = null;
   private toolbar: CanvasToolbar | null = null;
@@ -74,7 +73,6 @@ export class MindMapView extends TextFileView {
     svgEl.classList.add("obsmindmap-svg");
     wrapper.appendChild(svgEl);
     this.contentEl.appendChild(wrapper);
-    this.containerElRoot = wrapper;
 
     this.renderer = new MarkmapRenderer(svgEl, {
       onWikiLinkClick: (target, newTab) => {
@@ -178,7 +176,6 @@ export class MindMapView extends TextFileView {
     this.toolbar = null;
     this.renderer?.destroy();
     this.renderer = null;
-    this.containerElRoot = null;
   }
 
   override getViewData(): string {
