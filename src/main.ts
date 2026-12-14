@@ -17,7 +17,6 @@ export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugi
   /** Tracks leaves explicitly switched to Markdown for a given file path so auto-open doesn't snap back */
   private markdownOptOut = new WeakMap<WorkspaceLeaf, string>();
   private markdownViewsWithAction = new WeakSet<MarkdownView>();
-  private injectedActions: HTMLElement[] = [];
 
   override async onload(): Promise<void> {
     this.registerView(
@@ -113,10 +112,9 @@ export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugi
   }
 
   override onunload(): void {
-    for (const el of this.injectedActions) {
-      el.remove();
-    }
-    this.injectedActions = [];
+    document
+      .querySelectorAll(".obsmindmap-header-action")
+      .forEach((el) => el.remove());
   }
 
   private ensureMarkdownHeaderAction(view: MarkdownView): void {
@@ -127,7 +125,7 @@ export default class ObsMindMapPlugin extends Plugin implements MindMapHostPlugi
         void this.switchLeafToMindMap(view.leaf, view.file.path);
       }
     });
-    this.injectedActions.push(actionEl);
+    actionEl.addClass("obsmindmap-header-action");
   }
 
   private hasMarkmapFrontmatter(file: TFile): boolean {

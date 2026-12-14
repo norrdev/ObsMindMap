@@ -48,6 +48,7 @@ export class InteractionController {
 
   private editorEl: HTMLTextAreaElement | null = null;
   private editingNodeId: string | null = null;
+  private cancelActiveEditor: (() => void) | null = null;
 
   private drag: DragState | null = null;
   private ghostEl: HTMLDivElement | null = null;
@@ -212,9 +213,29 @@ export class InteractionController {
     textarea.className = "obsmindmap-inline-editor";
     textarea.value = loc.node.text;
     textarea.rows = 1;
-    textarea.style.left = `${Math.max(4, nodeRect.left - containerRect.left)}px`;
-    textarea.style.top = `${Math.max(4, nodeRect.top - containerRect.top)}px`;
-    textarea.style.width = `${Math.max(160, nodeRect.width + 24)}px`;
+
+    const maxWidth = Math.max(240, containerRect.width - 16);
+    const desiredWidth = Math.max(
+      260,
+      nodeRect.width + 48,
+      Math.min(520, loc.node.text.length * 8 + 32),
+    );
+    const width = Math.min(maxWidth, desiredWidth);
+    const left = Math.max(
+      8,
+      Math.min(nodeRect.left - containerRect.left, containerRect.width - width - 8),
+    );
+    textarea.style.left = `${left}px`;
+    textarea.style.width = `${width}px`;
+
+    const autoResize = () => {
+      textarea.style.height = "auto";
+      const nextHeight = Math.min(240, Math.max(32, textarea.scrollHeight));
+      textarea.style.height = `${nextHeight}px`;
+      const maxTop = Math.max(8, containerRect.height - nextHeight - 8);
+      const rawTop = nodeRect.top - containerRect.top;
+      textarea.style.top = `${Math.max(8, Math.min(rawTop, maxTop))}px`;
+    };
 
     let finished = false;
     const commit = () => {
@@ -235,6 +256,7 @@ export class InteractionController {
       this.container.focus({ preventScroll: true });
     };
 
+    textarea.addEventListener("input", autoResize);
     textarea.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.key === "Enter" && !e.shiftKey) {
@@ -249,13 +271,18 @@ export class InteractionController {
 
     this.editorEl = textarea;
     this.editingNodeId = nodeId;
+    this.cancelActiveEditor = cancel;
     this.container.appendChild(textarea);
+    autoResize();
     textarea.focus();
     textarea.select();
+    textarea.scrollTop = 0;
   }
 
   cancelInlineEdit(): void {
-    if (this.editorEl) {
+    if (this.cancelActiveEditor) {
+      this.cancelActiveEditor();
+    } else if (this.editorEl) {
       this.cleanupEditor();
     }
   }
@@ -264,6 +291,7 @@ export class InteractionController {
     this.editorEl?.remove();
     this.editorEl = null;
     this.editingNodeId = null;
+    this.cancelActiveEditor = null;
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {

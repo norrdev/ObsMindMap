@@ -183,10 +183,10 @@ export class MarkmapRenderer {
     if (!root) return;
     const walk = (node: INode): boolean => {
       if (node.payload?.nodeId === nodeId) {
-        const cleaned = node.content.replace(/\s+checked(?=\s*\/?>)/, "");
-        node.content = checked
-          ? cleaned.replace(/(<input type="checkbox"[^>]*?)\s*\/?>/, "$1 checked />")
-          : cleaned;
+        node.content = node.content.replace(/^<input type="checkbox"[^>]*>/, (tag) => {
+          const cleaned = tag.replace(/\s+checked(?=\s*\/?>)/, "");
+          return checked ? cleaned.replace(/\s*\/?>$/, " checked />") : cleaned;
+        });
         return true;
       }
       return node.children.some(walk);
