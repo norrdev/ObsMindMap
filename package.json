@@ -1,15 +1,22 @@
 {
-  "author": "Dennis",
-  "version": "0.1.0",
-  "license": "MIT",
   "name": "obsmindmap",
-  "module": "index.ts",
+  "version": "0.1.0",
   "type": "module",
   "private": true,
-  "devDependencies": {
-    "@types/bun": "latest"
+  "scripts": {
+    "build": "bun run build.ts",
+    "dev": "bun run build.ts --watch",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
   },
-  "peerDependencies": {
-    "typescript": "^7"
+  "dependencies": {
+    "markmap-common": "latest",
+    "markmap-lib": "latest",
+    "markmap-view": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "obsidian": "latest",
+    "typescript": "^5.8.0"
   }
 }
