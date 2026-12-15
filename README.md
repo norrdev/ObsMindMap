@@ -2,6 +2,8 @@
 
 Desktop Obsidian plugin for viewing, creating, and visually editing [Markmap](https://markmap.js.org/) mind maps stored as standard `.md` notes.
 
+![ObsMindMap screenshot](docs/screenshot.jpg)
+
 ## Usage
 
 - Add a `markmap` key to a note's YAML frontmatter to open it automatically in MindMap view:
