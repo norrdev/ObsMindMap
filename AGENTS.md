@@ -103,3 +103,8 @@ bun --hot ./index.ts
 ```
 
 For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+
+
+## Changelog
+
+After every change, follow `.agents/skills/changelog/SKILL.md`: bump the PATCH or MINOR version in `pubspec.yaml`, add the dated entry in `CHANGELOG.md`, and notify the user.
