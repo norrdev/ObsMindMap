@@ -1,4 +1,15 @@
-import { createNode, type MindMapDoc, type MindMapNode } from "./types.ts";
+import {
+  createNode,
+  type FoldMode,
+  type MindMapDoc,
+  type MindMapNode,
+} from "./types.ts";
+
+function formatFoldComment(foldMode: FoldMode): string | null {
+  if (foldMode === "fold") return "<!-- markmap: fold -->";
+  if (foldMode === "foldAll") return "<!-- markmap: foldAll -->";
+  return null;
+}
 
 function formatCheckbox(node: MindMapNode): string {
   if (node.checkbox === "checked") return "[x] ";
@@ -14,8 +25,9 @@ function serializeNode(
   if (node.kind === "heading") {
     const level = Math.min(6, Math.max(1, node.headingLevel || 1));
     out.push(`${"#".repeat(level)} ${node.text}`);
-    if (node.folded) {
-      out.push("<!-- markmap: fold -->");
+    const foldComment = formatFoldComment(node.foldMode);
+    if (foldComment) {
+      out.push(foldComment);
     }
     for (const extra of node.extraLines) {
       out.push(extra);
@@ -30,8 +42,9 @@ function serializeNode(
     const indent = "  ".repeat(listDepth);
     const marker = node.listMarker || "-";
     out.push(`${indent}${marker} ${formatCheckbox(node)}${node.text}`);
-    if (node.folded) {
-      out.push(`${indent}  <!-- markmap: fold -->`);
+    const foldComment = formatFoldComment(node.foldMode);
+    if (foldComment) {
+      out.push(`${indent}  ${foldComment}`);
     }
     for (const extra of node.extraLines) {
       out.push(extra);

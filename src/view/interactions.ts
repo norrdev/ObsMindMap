@@ -9,7 +9,7 @@ import {
   computeDropPosition,
   resolveKeyboardIntent,
 } from "./interaction-logic.ts";
-import type { MarkmapRenderer } from "./renderer.ts";
+import type { MarkmapLayoutName, MarkmapRenderer } from "./renderer.ts";
 
 export interface InteractionCallbacks {
   getDoc: () => MindMapDoc;
@@ -20,7 +20,7 @@ export interface InteractionCallbacks {
   onEditText: (nodeId: string, newText: string) => void;
   onDelete: (nodeId: string) => void;
   onMove: (sourceId: string, targetId: string, position: DropPosition) => void;
-  onToggleCheckbox: (nodeId: string, inPlace?: boolean) => void;
+  onToggleCheckbox: (nodeId: string) => void;
   onRemoveCheckbox: (nodeId: string) => void;
   onCopy: (nodeId: string) => Promise<void>;
   onCut: (nodeId: string) => Promise<void>;
@@ -79,30 +79,24 @@ export class InteractionController {
     this.container.addEventListener("keydown", this.handleKeyDown);
   }
 
-  private getNodeIdFromEvent(e: Event): string | null {
+  private getNodeIdFromEvent(e: MouseEvent | PointerEvent): string | null {
+    const hit = this.renderer.hitAtClient(e.clientX, e.clientY);
+    if (hit?.nodeId) return hit.nodeId;
     const target = e.target as Element | null;
-    const g = target?.closest?.("g.markmap-node") as SVGGElement | null;
+    const g = target?.closest?.("g[data-node-id]") as SVGGElement | null;
     return g?.dataset.nodeId ?? null;
   }
 
+  private isInteractiveTarget(e: MouseEvent | PointerEvent): boolean {
+    const hit = this.renderer.hitAtClient(e.clientX, e.clientY);
+    return (
+      hit?.kind === "toggle" || hit?.kind === "link" || hit?.kind === "action"
+    );
+  }
+
   private handleSvgClick = (e: MouseEvent): void => {
-    const target = e.target as HTMLElement | null;
-
-    // Checkbox click: toggle independently in place without re-rendering/jumping the map
-    if (
-      target instanceof HTMLInputElement &&
-      target.dataset.mmCheckbox === "1"
-    ) {
-      e.stopPropagation();
-      const nodeId = target.dataset.nodeId ?? this.getNodeIdFromEvent(e);
-      if (nodeId) {
-        this.cb.onToggleCheckbox(nodeId, true);
-      }
-      return;
-    }
-
-    // Ignore fold circles and internal links (handled by markmap / renderer)
-    if (target?.closest?.("circle") || target?.closest?.("a.internal-link")) {
+    // Ignore fold toggles, checkboxes, note dots, and links (handled by markmap / renderer)
+    if (this.isInteractiveTarget(e)) {
       return;
     }
 
@@ -114,12 +108,7 @@ export class InteractionController {
   };
 
   private handleSvgDblClick = (e: MouseEvent): void => {
-    const target = e.target as HTMLElement | null;
-    if (
-      target?.closest?.("circle") ||
-      target?.closest?.("a.internal-link") ||
-      (target instanceof HTMLInputElement && target.dataset.mmCheckbox === "1")
-    ) {
+    if (this.isInteractiveTarget(e)) {
       return;
     }
     const nodeId = this.getNodeIdFromEvent(e);
@@ -225,11 +214,18 @@ export class InteractionController {
     const loc = findNodeLocation(doc.root, nodeId);
     if (!loc) return;
 
+    const screenRect = this.renderer.getNodeScreenRect(nodeId);
     const nodeG = this.renderer.getNodeElement(nodeId);
-    if (!nodeG) return;
+    if (!screenRect && !nodeG) return;
 
-    const fo = nodeG.querySelector("foreignObject") ?? nodeG;
-    const nodeRect = fo.getBoundingClientRect();
+    const nodeRect = screenRect
+      ? {
+          left: screenRect.x,
+          top: screenRect.y,
+          width: screenRect.width,
+          height: screenRect.height,
+        }
+      : nodeG!.getBoundingClientRect();
     const containerRect = this.container.getBoundingClientRect();
 
     const textarea = document.createElement("textarea");
@@ -370,12 +366,7 @@ export class InteractionController {
 
   private handlePointerDown = (e: PointerEvent): void => {
     if (e.button !== 0 || this.editingNodeId !== null) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target?.closest?.("circle") ||
-      target?.closest?.("a.internal-link") ||
-      (target instanceof HTMLInputElement && target.dataset.mmCheckbox === "1")
-    ) {
+    if (this.isInteractiveTarget(e)) {
       return;
     }
 
@@ -415,23 +406,13 @@ export class InteractionController {
       this.ghostEl.style.top = `${e.clientY - containerRect.top + 12}px`;
     }
 
-    // Hit-test target node underneath pointer
-    const elements = document.elementsFromPoint(e.clientX, e.clientY);
-    let targetG: SVGGElement | null = null;
-    for (const el of elements) {
-      const g = el.closest?.("g.markmap-node") as SVGGElement | null;
-      if (g && g.dataset.nodeId) {
-        targetG = g;
-        break;
-      }
-    }
-
-    if (!targetG || !targetG.dataset.nodeId) {
+    // Hit-test target node underneath pointer via Markmap's layout-aware hit index
+    const targetId = this.getNodeIdFromEvent(e);
+    if (!targetId) {
       this.clearDropTarget();
       return;
     }
 
-    const targetId = targetG.dataset.nodeId;
     const doc = this.cb.getDoc();
     const sourceLoc = findNodeLocation(doc.root, this.drag.sourceId);
     if (
@@ -443,14 +424,33 @@ export class InteractionController {
       return;
     }
 
-    const fo = targetG.querySelector("foreignObject") ?? targetG;
-    const rect = fo.getBoundingClientRect();
+    const screenRect = this.renderer.getNodeScreenRect(targetId);
+    const targetG = this.renderer.getNodeElement(targetId);
+    if (!screenRect && !targetG) {
+      this.clearDropTarget();
+      return;
+    }
+    const rect = screenRect
+      ? {
+          left: screenRect.x,
+          top: screenRect.y,
+          width: screenRect.width,
+          height: screenRect.height,
+        }
+      : targetG!.getBoundingClientRect();
+    const layout = this.renderer.getLayoutName();
+    const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
     const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
-    const position = computeDropPosition(relY, targetId === doc.root.id);
+    const position = computeDropPosition(
+      relX,
+      relY,
+      targetId === doc.root.id,
+      layout,
+    );
 
     this.drag.targetId = targetId;
     this.drag.position = position;
-    this.showDropIndicator(rect, containerRect, position);
+    this.showDropIndicator(rect, containerRect, position, layout);
   };
 
   private handlePointerUp = (): void => {
@@ -478,9 +478,10 @@ export class InteractionController {
   }
 
   private showDropIndicator(
-    targetRect: DOMRect,
+    targetRect: { left: number; top: number; width: number; height: number },
     containerRect: DOMRect,
     position: DropPosition,
+    layout: MarkmapLayoutName,
   ): void {
     const el = this.dropIndicatorEl;
     el.className = `obsmindmap-drop-indicator mode-${position}`;
@@ -489,22 +490,37 @@ export class InteractionController {
     const left = targetRect.left - containerRect.left;
     const top = targetRect.top - containerRect.top;
     const width = Math.max(40, targetRect.width);
+    const height = Math.max(20, targetRect.height);
 
     if (position === "before") {
-      el.style.left = `${left}px`;
-      el.style.top = `${top - 3}px`;
-      el.style.width = `${width}px`;
-      el.style.height = "3px";
+      if (layout === "org-chart") {
+        el.style.left = `${left - 3}px`;
+        el.style.top = `${top}px`;
+        el.style.width = "3px";
+        el.style.height = `${height}px`;
+      } else {
+        el.style.left = `${left}px`;
+        el.style.top = `${top - 3}px`;
+        el.style.width = `${width}px`;
+        el.style.height = "3px";
+      }
     } else if (position === "after") {
-      el.style.left = `${left}px`;
-      el.style.top = `${top + targetRect.height + 1}px`;
-      el.style.width = `${width}px`;
-      el.style.height = "3px";
+      if (layout === "org-chart") {
+        el.style.left = `${left + targetRect.width + 1}px`;
+        el.style.top = `${top}px`;
+        el.style.width = "3px";
+        el.style.height = `${height}px`;
+      } else {
+        el.style.left = `${left}px`;
+        el.style.top = `${top + targetRect.height + 1}px`;
+        el.style.width = `${width}px`;
+        el.style.height = "3px";
+      }
     } else {
       el.style.left = `${left - 3}px`;
       el.style.top = `${top - 3}px`;
       el.style.width = `${width + 6}px`;
-      el.style.height = `${targetRect.height + 6}px`;
+      el.style.height = `${height + 6}px`;
     }
   }
 

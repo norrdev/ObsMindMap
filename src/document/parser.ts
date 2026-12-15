@@ -1,12 +1,17 @@
 import {
   createNode,
   type CheckboxState,
+  type FoldMode,
   type MindMapDoc,
   type MindMapNode,
 } from "./types.ts";
 
-const FOLD_COMMENT_RE = /^\s*<!--\s*markmap:\s*fold\s*-->\s*$/i;
-const INLINE_FOLD_RE = /\s*<!--\s*markmap:\s*fold\s*-->\s*$/i;
+const FOLD_ALL_COMMENT_RE =
+  /^\s*<!--\s*(?:markmap:\s*foldAll|fold\s+(?:all|recursively))\s*-->\s*$/i;
+const FOLD_COMMENT_RE = /^\s*<!--\s*(?:markmap:\s*)?fold\s*-->\s*$/i;
+const INLINE_FOLD_ALL_RE =
+  /\s*<!--\s*(?:markmap:\s*foldAll|fold\s+(?:all|recursively))\s*-->\s*$/i;
+const INLINE_FOLD_RE = /\s*<!--\s*(?:markmap:\s*)?fold\s*-->\s*$/i;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const LIST_RE = /^([ \t]*)([-*+]|\d+\.)\s+(.*)$/;
 const CHECKBOX_RE = /^\[([ xX])\]\s*(.*)$/;
@@ -50,24 +55,36 @@ function extractFrontmatter(markdown: string): {
   return { frontmatter, body: rest };
 }
 
+function extractInlineFold(rawText: string): {
+  text: string;
+  foldMode: FoldMode;
+} {
+  if (INLINE_FOLD_ALL_RE.test(rawText)) {
+    return {
+      text: rawText.replace(INLINE_FOLD_ALL_RE, ""),
+      foldMode: "foldAll",
+    };
+  }
+  if (INLINE_FOLD_RE.test(rawText)) {
+    return { text: rawText.replace(INLINE_FOLD_RE, ""), foldMode: "fold" };
+  }
+  return { text: rawText, foldMode: "none" };
+}
+
 function parseCheckboxAndFold(rawText: string): {
   text: string;
   checkbox: CheckboxState;
-  folded: boolean;
+  foldMode: FoldMode;
 } {
-  let text = rawText;
-  let folded = false;
-  if (INLINE_FOLD_RE.test(text)) {
-    folded = true;
-    text = text.replace(INLINE_FOLD_RE, "");
-  }
+  const { text: strippedText, foldMode } = extractInlineFold(rawText);
+  let text = strippedText;
   let checkbox: CheckboxState = "none";
   const cbMatch = text.match(CHECKBOX_RE);
   if (cbMatch) {
     checkbox = cbMatch[1]?.toLowerCase() === "x" ? "checked" : "unchecked";
     text = cbMatch[2] ?? "";
   }
-  return { text, checkbox, folded };
+  return { text, checkbox, foldMode };
 }
 
 export function parseMarkdown(
@@ -115,9 +132,16 @@ export function parseMarkdown(
       continue;
     }
 
+    if (FOLD_ALL_COMMENT_RE.test(line)) {
+      if (lastNode) {
+        lastNode.foldMode = "foldAll";
+      }
+      continue;
+    }
+
     if (FOLD_COMMENT_RE.test(line)) {
       if (lastNode) {
-        lastNode.folded = true;
+        lastNode.foldMode = "fold";
       }
       continue;
     }
@@ -125,12 +149,7 @@ export function parseMarkdown(
     const headingMatch = line.match(HEADING_RE);
     if (headingMatch) {
       const level = headingMatch[1]!.length;
-      let text = headingMatch[2] ?? "";
-      let folded = false;
-      if (INLINE_FOLD_RE.test(text)) {
-        folded = true;
-        text = text.replace(INLINE_FOLD_RE, "");
-      }
+      const { text, foldMode } = extractInlineFold(headingMatch[2] ?? "");
 
       // Pop any list items or headings at the same or deeper level
       while (stack.length > 1) {
@@ -149,7 +168,7 @@ export function parseMarkdown(
         kind: "heading",
         headingLevel: level,
         text,
-        folded,
+        foldMode,
       });
       stack[stack.length - 1]!.node.children.push(node);
       stack.push({ node, indent: -1 });
@@ -161,7 +180,7 @@ export function parseMarkdown(
     if (listMatch) {
       const indent = measureIndent(listMatch[1] ?? "");
       const marker = listMatch[2] ?? "-";
-      const { text, checkbox, folded } = parseCheckboxAndFold(
+      const { text, checkbox, foldMode } = parseCheckboxAndFold(
         listMatch[3] ?? "",
       );
 
@@ -179,7 +198,7 @@ export function parseMarkdown(
         listMarker: marker,
         text,
         checkbox,
-        folded,
+        foldMode,
       });
       stack[stack.length - 1]!.node.children.push(node);
       stack.push({ node, indent });

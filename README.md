@@ -9,13 +9,24 @@ Desktop Obsidian plugin for viewing, creating, and visually editing [Markmap](ht
 ```yaml
 ---
 markmap:
+  theme: classic # classic | cards | minimal
+  layout: tree # tree | two-sided | org-chart
+  colorScheme: auto # auto | light | dark (auto follows Obsidian's theme)
   colorFreezeLevel: 2
 ---
 ```
 
+- Switch themes (`classic`, `cards`, `minimal`) and layouts (`tree`, `two-sided`, `org-chart`) directly from the canvas toolbar; selections are saved back to `markmap:` frontmatter without touching other frontmatter keys.
 - Use the **Create new MindMap** command (ribbon icon or folder context menu) to create a new mind map note.
 - Switch between MindMap and raw Markdown at any time via the view header button or **Open as MindMap** / **Open as Markdown** commands.
 - Split-pane Markdown and MindMap views stay in sync automatically.
+
+## Tree Fold Persistence (Magic Comments)
+
+Interactive collapse and expand actions (clicking a node's fold circle, `Cmd/Ctrl+Click` to fold/expand recursively, or `Fold` / `Unfold` in the toolbar) persist directly to the `.md` file using Markmap magic comments:
+
+- `<!-- markmap: fold -->` (also parses `<!-- fold -->`) — collapses a single branch.
+- `<!-- markmap: foldAll -->` (also parses `<!-- fold all -->` / `<!-- fold recursively -->`) — collapses a branch and all nested sub-branches recursively.
 
 ## Visual Editor Controls
 
@@ -31,6 +42,7 @@ markmap:
 | Copy / Cut / Paste (Markdown)   | `Cmd/Ctrl+C` / `Cmd/Ctrl+X` / `Cmd/Ctrl+V`           |
 | Undo / Redo                     | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` (`Cmd/Ctrl+Y`)     |
 | Open `[[WikiLink]]`             | Click link (`Cmd/Ctrl+Click` for new tab)            |
+| Collapse / expand branch        | Click fold circle (`Cmd/Ctrl+Click` for recursive)   |
 
 ## Installation
 

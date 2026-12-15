@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- **Markmap v1 Themes, Layouts & Color Schemes** (`src/view/renderer.ts`, `src/view/renderer.test.ts`, `styles.css`): Upgraded rendering to `@markmap/view` v1 with support for `theme` (`classic`, `cards`, `minimal`), `layout` (`tree`, `two-sided`, `org-chart`), and `colorScheme` (`auto`, `light`, `dark`, syncing `auto` with Obsidian's active dark/light mode via `css-change`).
+- **Toolbar Theme & Layout Switchers** (`src/view/toolbar.ts`, `src/view/MindMapView.ts`, `src/document/ops.ts`): Added compact `Theme` and `Layout` dropdowns in the canvas toolbar that live-update the view and non-destructively persist `markmap.theme` and `markmap.layout` into YAML frontmatter with undo/redo support.
+- **Persistent Fold Magic Comments** (`src/document/types.ts`, `src/document/parser.ts`, `src/document/serializer.ts`, `src/document/ops.ts`, `src/document/document.test.ts`, `src/view/MindMapView.ts`): Added `foldMode` (`none` / `fold` / `foldAll`) supporting `<!-- markmap: fold -->`, `<!-- markmap: foldAll -->`, and shorthand (`<!-- fold -->`, `<!-- fold all -->`, `<!-- fold recursively -->`), and persisted interactive fold-circle clicks plus `Fold all` / `Unfold all` back to `.md`.
+
+### Changed
+
+- **Layout-Aware Drag-and-Drop & Hit-Testing** (`src/view/interactions.ts`, `src/view/interaction-logic.ts`, `src/view/interactions.test.ts`): Adapted drag-and-drop drop zones for horizontal siblings in `org-chart` layout, switched hit-testing and inline editor placement to `@markmap/view` v1 `hitAt`/`screenRect`, and removed legacy `markmap-view`, `markmap-lib`, and `markmap-common` dependencies.
+
+### Fixed
+
+- **Folded Keyboard Navigation** (`src/view/interaction-logic.ts`, `src/view/interactions.test.ts`): Prevented `ArrowRight` from descending into hidden children of collapsed branches.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

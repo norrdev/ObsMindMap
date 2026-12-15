@@ -1,9 +1,9 @@
 {
   "id": "obsmindmap",
   "name": "ObsMindMap",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.5.0",
   "description": "View, create, and visually edit Markmap mind maps directly in Obsidian.",
-  "author": "ObsMindMap",
+  "author": "norr.dev",
   "isDesktopOnly": true
 }

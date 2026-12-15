@@ -1,5 +1,6 @@
 import { findNodeLocation, type DropPosition } from "../document/ops.ts";
 import type { MindMapDoc } from "../document/types.ts";
+import type { MarkmapLayoutName } from "./renderer.ts";
 
 export interface KeyInput {
   key: string;
@@ -22,12 +23,15 @@ export type KeyboardIntent =
   | { type: "select"; nodeId: string };
 
 export function computeDropPosition(
+  relX: number,
   relY: number,
   isRoot: boolean,
+  layout: MarkmapLayoutName = "tree",
 ): DropPosition {
   if (isRoot) return "child";
-  if (relY < 0.25) return "before";
-  if (relY > 0.75) return "after";
+  const ratio = layout === "org-chart" ? relX : relY;
+  if (ratio < 0.25) return "before";
+  if (ratio > 0.75) return "after";
   return "child";
 }
 
@@ -77,7 +81,7 @@ export function resolveKeyboardIntent(
     case "ArrowLeft":
       return loc.parent ? { type: "select", nodeId: loc.parent.id } : null;
     case "ArrowRight":
-      return loc.node.children.length > 0
+      return loc.node.foldMode === "none" && loc.node.children.length > 0
         ? { type: "select", nodeId: loc.node.children[0]!.id }
         : null;
     case "ArrowUp":

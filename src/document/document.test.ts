@@ -4,10 +4,14 @@ import {
   addSiblingNode,
   deleteNode,
   exportNodeToClipboard,
+  foldAllNodes,
   moveNode,
   pasteMarkdownUnderNode,
   removeCheckbox,
+  setFrontmatterMarkmapOption,
+  setNodeFold,
   toggleCheckboxState,
+  unfoldAllNodes,
   updateNodeText,
 } from "./ops.ts";
 import { parseMarkdown } from "./parser.ts";
@@ -43,7 +47,7 @@ describe("parseMarkdown & serializeMarkdown", () => {
     const backend = doc.root.children[0]!;
     expect(backend.kind).toBe("heading");
     expect(backend.headingLevel).toBe(2);
-    expect(backend.folded).toBe(true);
+    expect(backend.foldMode).toBe("fold");
     expect(backend.children[0]!.checkbox).toBe("unchecked");
     expect(backend.children[0]!.children[0]!.checkbox).toBe("checked");
 
@@ -77,6 +81,51 @@ describe("parseMarkdown & serializeMarkdown", () => {
     const md = createNewMindMapMarkdown("My Map");
     expect(md).toContain("---\nmarkmap:");
     expect(md).toContain("\n# My Map\n- Idea 1\n");
+  });
+
+  test("parses canonical and shorthand fold/foldAll magic comments and serializes canonically", () => {
+    const input = [
+      "# Root",
+      "## Inline Fold <!-- fold -->",
+      "- A",
+      "## Next Line FoldAll",
+      "<!-- markmap: foldAll -->",
+      "- B <!-- fold all -->",
+      "  - B1",
+      "- C <!-- fold recursively -->",
+      "  - C1",
+      "",
+    ].join("\n");
+
+    const doc = parseMarkdown(input);
+    const h1 = doc.root.children[0]!;
+    const h2 = doc.root.children[1]!;
+    expect(h1.text).toBe("Inline Fold");
+    expect(h1.foldMode).toBe("fold");
+    expect(h2.text).toBe("Next Line FoldAll");
+    expect(h2.foldMode).toBe("foldAll");
+    expect(h2.children[0]!.text).toBe("B");
+    expect(h2.children[0]!.foldMode).toBe("foldAll");
+    expect(h2.children[1]!.text).toBe("C");
+    expect(h2.children[1]!.foldMode).toBe("foldAll");
+
+    expect(serializeMarkdown(doc)).toBe(
+      [
+        "# Root",
+        "## Inline Fold",
+        "<!-- markmap: fold -->",
+        "- A",
+        "## Next Line FoldAll",
+        "<!-- markmap: foldAll -->",
+        "- B",
+        "  <!-- markmap: foldAll -->",
+        "  - B1",
+        "- C",
+        "  <!-- markmap: foldAll -->",
+        "  - C1",
+        "",
+      ].join("\n"),
+    );
   });
 });
 
@@ -189,5 +238,84 @@ describe("tree mutation operations", () => {
     const reparsed = parseMarkdown(saved);
     expect(reparsed.root.children.length).toBe(2);
     expect(reparsed.root.children[1]!.text).toBe("Branch B");
+  });
+
+  test("expanding a foldAll node pushes foldAll to collapsible direct children", () => {
+    const doc = parseMarkdown(
+      "# Root\n## Section\n<!-- markmap: foldAll -->\n- Leaf\n- Branch\n  - Deep\n",
+    );
+    const section = doc.root.children[0]!;
+    expect(setNodeFold(doc, section.id, "none")).toBe(true);
+    expect(section.foldMode).toBe("none");
+    expect(section.children[0]!.foldMode).toBe("none");
+    expect(section.children[1]!.foldMode).toBe("foldAll");
+    expect(serializeMarkdown(doc)).toBe(
+      "# Root\n## Section\n- Leaf\n- Branch\n  <!-- markmap: foldAll -->\n  - Deep\n",
+    );
+  });
+
+  test("foldAllNodes and unfoldAllNodes persist fold comments across the tree", () => {
+    const doc = parseMarkdown("# Root\n- A\n  - A1\n- Leaf\n");
+    expect(foldAllNodes(doc)).toBe(true);
+    expect(serializeMarkdown(doc)).toBe(
+      "# Root\n- A\n  <!-- markmap: fold -->\n  - A1\n- Leaf\n",
+    );
+    expect(unfoldAllNodes(doc)).toBe(true);
+    expect(serializeMarkdown(doc)).toBe("# Root\n- A\n  - A1\n- Leaf\n");
+  });
+
+  test("updates markmap frontmatter options non-destructively across YAML forms", () => {
+    const noFm = parseMarkdown("# Root\n- A\n");
+    expect(setFrontmatterMarkmapOption(noFm, "theme", "cards")).toBe(true);
+    expect(noFm.frontmatter).toBe("---\nmarkmap:\n  theme: cards\n---");
+
+    const unrelated = parseMarkdown("---\ntags: [work]\n---\n\n# Root\n");
+    expect(setFrontmatterMarkmapOption(unrelated, "layout", "two-sided")).toBe(
+      true,
+    );
+    expect(unrelated.frontmatter).toBe(
+      "---\ntags: [work]\nmarkmap:\n  layout: two-sided\n---",
+    );
+
+    const emptyObj = parseMarkdown("---\nmarkmap: {}\n---\n\n# Root\n");
+    expect(setFrontmatterMarkmapOption(emptyObj, "theme", "minimal")).toBe(
+      true,
+    );
+    expect(emptyObj.frontmatter).toBe("---\nmarkmap:\n  theme: minimal\n---");
+
+    const boolForm = parseMarkdown("---\nmarkmap: true\n---\n\n# Root\n");
+    expect(setFrontmatterMarkmapOption(boolForm, "layout", "org-chart")).toBe(
+      true,
+    );
+    expect(boolForm.frontmatter).toBe(
+      "---\nmarkmap:\n  layout: org-chart\n---",
+    );
+
+    const flowWithArray = parseMarkdown(
+      '---\nmarkmap: { color: ["#f00", "#0f0"], maxWidth: 200 }\n---\n\n# Root\n',
+    );
+    expect(setFrontmatterMarkmapOption(flowWithArray, "theme", "cards")).toBe(
+      true,
+    );
+    expect(flowWithArray.frontmatter).toBe(
+      '---\nmarkmap:\n  color: ["#f00", "#0f0"]\n  maxWidth: 200\n  theme: cards\n---',
+    );
+
+    const existingBlock = parseMarkdown(
+      "---\ntitle: Demo\nmarkmap:\n  colorFreezeLevel: 2\n  theme: classic\nauthor: me\n---\n\n# Root\n",
+    );
+    expect(setFrontmatterMarkmapOption(existingBlock, "theme", "cards")).toBe(
+      true,
+    );
+    expect(
+      setFrontmatterMarkmapOption(existingBlock, "layout", "two-sided"),
+    ).toBe(true);
+    expect(existingBlock.frontmatter).toBe(
+      "---\ntitle: Demo\nmarkmap:\n  colorFreezeLevel: 2\n  theme: cards\n  layout: two-sided\nauthor: me\n---",
+    );
+    // Idempotent when unchanged
+    expect(setFrontmatterMarkmapOption(existingBlock, "theme", "cards")).toBe(
+      false,
+    );
   });
 });

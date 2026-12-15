@@ -1,7 +1,7 @@
 {
   "name": "obsmindmap",
   "author": "norr.dev",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -10,9 +10,7 @@
     "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
-    "markmap-common": "latest",
-    "markmap-lib": "latest",
-    "markmap-view": "latest"
+    "@markmap/view": "latest"
   },
   "devDependencies": {
     "@types/bun": "latest",

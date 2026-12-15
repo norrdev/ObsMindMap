@@ -1,5 +1,6 @@
 export type NodeKind = "root" | "heading" | "list";
 export type CheckboxState = "none" | "unchecked" | "checked";
+export type FoldMode = "none" | "fold" | "foldAll";
 
 export interface MindMapNode {
   id: string;
@@ -13,7 +14,7 @@ export interface MindMapNode {
   /** Continuation lines (fenced code blocks, extra paragraphs) attached to this node */
   extraLines: string[];
   checkbox: CheckboxState;
-  folded: boolean;
+  foldMode: FoldMode;
   children: MindMapNode[];
 }
 
@@ -41,7 +42,7 @@ export function createNode(
     text: partial.text,
     extraLines: partial.extraLines ? [...partial.extraLines] : [],
     checkbox: partial.checkbox ?? "none",
-    folded: partial.folded ?? false,
+    foldMode: partial.foldMode ?? "none",
     children: partial.children ? [...partial.children] : [],
   };
 }

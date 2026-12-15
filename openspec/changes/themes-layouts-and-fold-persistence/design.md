@@ -5,6 +5,7 @@
 See [proposal.md](./proposal.md) for motivation and scope.
 
 Current architecture:
+
 - `src/document/` (`types.ts`, `parser.ts`, `serializer.ts`, `ops.ts`) parses/serializes hybrid Markmap Markdown, currently storing `folded: boolean` and only recognizing `<!-- markmap: fold -->`.
 - `src/view/renderer.ts` wraps `markmap-view@0.18.13` + `markmap-lib`, which only supports the classic right-growing tree layout and has no built-in `theme`, `layout`, or `colorScheme` options.
 - `src/view/MindMapView.ts` + `src/view/toolbar.ts` call `renderer.foldAll()` / `renderer.unfoldAll()` directly on Markmap's in-memory tree without updating `MindMapDoc` or saving to disk; clicking a fold circle inside SVG also mutates only Markmap's in-memory `INode.payload.fold`.
@@ -12,12 +13,14 @@ Current architecture:
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Support Markmap v1 `theme` (`classic` | `cards` | `minimal`), `layout` (`tree` | `two-sided` | `org-chart`), and `colorScheme` (`auto` | `light` | `dark`) with live Obsidian theme tracking for `auto`.
 - Provide compact toolbar `<select>` controls for `theme` and `layout` that persist non-destructively to `markmap:` YAML frontmatter.
 - Parse and round-trip `fold` and `foldAll` magic comments (`<!-- markmap: fold -->`, `<!-- markmap: foldAll -->`, `<!-- fold -->`, `<!-- fold all -->`, `<!-- fold recursively -->`) and persist interactive UI fold/unfold actions back to `.md`.
 - Keep all existing editor behaviors working across every theme and layout: node selection, keyboard navigation, inline editing, drag-and-drop, clickable checkboxes, `[[WikiLink]]` navigation, split-pane sync, and undo/redo.
 
 **Non-Goals:**
+
 - Custom user-authored theme CSS builder or plugin-level global settings tab (configuration stays per-note in YAML frontmatter).
 - Adding a separate `colorScheme` dropdown to the toolbar unless needed later (`colorScheme` is configured via frontmatter and defaults to `auto`).
 - Persisting viewport pan/zoom coordinates in Markdown comments.
@@ -25,11 +28,13 @@ Current architecture:
 ## Decisions
 
 ### 1. Rendering engine: Upgrade to Markmap v1 (`@markmap/view`)
+
 - **Decision**: Replace `markmap-view@0.18` with `@markmap/view` (v1.x) in `package.json` and `src/view/renderer.ts`, removing legacy `markmap-view` (and `markmap-common` if unused after migration) so only one Markmap engine is bundled. Keep `markmap-lib` (or `@markmap/parse` if cleaner) for Markdown inline rendering and YAML frontmatter parsing.
 - **Rationale**: `@markmap/view@1.x` natively implements all three themes (`classic`, `cards`, `minimal`), all three layouts (`tree`, `two-sided`, `org-chart`), and `colorScheme` (`light` / `dark`), matching https://markmap.js.org/docs/guide/themes-and-layouts with minimal custom code.
 - **Alternative considered**: Implementing `cards`/`minimal` CSS and `two-sided`/`org-chart` D3 geometry on top of `markmap-view@0.18`. Rejected because custom layout geometry would duplicate Markmap v1 internals and require substantial maintenance.
 
 ### 2. Node fold representation and magic comment formats
+
 - **Decision**: Replace `MindMapNode.folded: boolean` with `foldMode: "none" | "fold" | "foldAll"`.
   - **Parser** accepts canonical and shorthand forms (inline at end of heading/list line or on the immediately following comment line):
     - `"fold"`: `<!-- markmap: fold -->`, `<!-- fold -->`
@@ -39,6 +44,7 @@ Current architecture:
 - **Rationale**: Canonical output keeps Markdown clean and compatible with external Markmap tools, while permissive parsing handles files authored outside ObsMindMap.
 
 ### 3. Persisting UI fold/unfold actions through `MindMapView.commitMutation`
+
 - **Decision**: Route all fold changes through `MindMapDoc`:
   - Clicking a fold circle in SVG notifies `MindMapView` via a renderer callback (`onToggleFold(nodeId, nextFolded)`), which calls `setNodeFold(doc, nodeId, nextFolded ? "fold" : "none")` and `commitMutation(nodeId, false, true)` (`skipRender = true`, matching `onToggleCheckbox` so Markmap's own collapse/expand animation is not interrupted by a second `setData` render; when expanding a `"foldAll"` node, `setNodeFold` first pushes `"foldAll"` onto each direct child that has children before clearing the parent to `"none"`, preserving nested collapse state).
   - Toolbar `Fold all` / `Unfold all` mutate `doc` via `foldAllNodes(doc)` (setting `foldMode = "fold"` on collapsible depth >= 1 nodes) / `unfoldAllNodes(doc)` (clearing `foldMode = "none"` across the tree) and call `commitMutation()`.
@@ -47,6 +53,7 @@ Current architecture:
 - **Rationale**: Single source of truth in `MindMapDoc` guarantees split-pane sync, reload persistence, and undo/redo automatically without duplicating state synchronization logic.
 
 ### 4. Non-destructive `markmap` YAML frontmatter updater
+
 - **Decision**: Add a small, pure helper `setFrontmatterMarkmapOption(doc, key, value)` in `src/document/ops.ts` (or `serializer.ts`) operating directly on `doc.frontmatter` lines:
   - Missing frontmatter → prepend `---\nmarkmap:\n  <key>: <value>\n---`.
   - Existing frontmatter without `markmap:` → append `markmap:\n  <key>: <value>` before closing `---`.
@@ -55,6 +62,7 @@ Current architecture:
 - **Rationale**: Avoids adding a YAML serialization dependency and preserves user comments, key ordering, and unrelated Obsidian frontmatter properties (`tags`, `aliases`, etc.).
 
 ### 5. Obsidian dark/light theme sync and toolbar controls
+
 - **Decision**:
   - When `markmap.colorScheme` is `"auto"` or omitted, resolve effective scheme from `document.body.classList.contains("theme-dark") ? "dark" : "light"` and subscribe via `this.registerEvent(this.app.workspace.on("css-change", ...))` in `MindMapView.onOpen()` so Obsidian cleans up the listener automatically on view close.
   - Add two compact `<select>` controls to `CanvasToolbar` (`theme` and `layout`), updated via `toolbar.updateViewOptions(theme, layout)` whenever the document loads or changes.

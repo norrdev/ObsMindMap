@@ -5,10 +5,14 @@ import {
   deleteNode,
   exportNodeToClipboard,
   findNodeLocation,
+  foldAllNodes,
   moveNode,
   pasteMarkdownUnderNode,
   removeCheckbox,
+  setFrontmatterMarkmapOption,
+  syncFoldIdsToDoc,
   toggleCheckboxState,
+  unfoldAllNodes,
   updateNodeText,
   type DropPosition,
 } from "../document/ops.ts";
@@ -17,7 +21,11 @@ import { serializeMarkdown } from "../document/serializer.ts";
 import type { MindMapDoc } from "../document/types.ts";
 import { getNodePath, HistoryStack, resolveNodeByPath } from "./history.ts";
 import { InteractionController } from "./interactions.ts";
-import { MarkmapRenderer } from "./renderer.ts";
+import {
+  MarkmapRenderer,
+  type MarkmapLayoutName,
+  type MarkmapThemeName,
+} from "./renderer.ts";
 import { CanvasToolbar } from "./toolbar.ts";
 
 export const VIEW_TYPE_MINDMAP = "obsmindmap-view";
@@ -76,17 +84,56 @@ export class MindMapView extends TextFileView {
         const sourcePath = this.file?.path ?? "";
         void this.app.workspace.openLinkText(target, sourcePath, newTab);
       },
+      onCheckboxClick: (nodeId) => {
+        if (toggleCheckboxState(this.doc, nodeId)) {
+          const loc = findNodeLocation(this.doc.root, nodeId);
+          if (loc) {
+            this.renderer?.syncCheckboxState(
+              nodeId,
+              loc.node.checkbox === "checked",
+            );
+          }
+          void this.commitMutation(nodeId, false, true);
+        }
+      },
+      onFoldChange: (foldedIds) => {
+        this.applyFoldIdsFromCanvas(foldedIds);
+      },
     });
 
     this.toolbar = new CanvasToolbar(wrapper, {
-      onFit: () => void this.renderer?.fit(),
-      onZoomIn: () => void this.renderer?.zoomIn(),
-      onZoomOut: () => void this.renderer?.zoomOut(),
-      onFoldAll: () => void this.renderer?.foldAll(),
-      onUnfoldAll: () => void this.renderer?.unfoldAll(),
+      onFit: () => this.renderer?.fit(),
+      onZoomIn: () => this.renderer?.zoomIn(),
+      onZoomOut: () => this.renderer?.zoomOut(),
+      onFoldAll: () => {
+        if (foldAllNodes(this.doc)) {
+          void this.commitMutation(this.selectedId ?? this.doc.root.id);
+        }
+      },
+      onUnfoldAll: () => {
+        if (unfoldAllNodes(this.doc)) {
+          void this.commitMutation(this.selectedId ?? this.doc.root.id);
+        }
+      },
       onUndo: () => this.applyUndo(),
       onRedo: () => this.applyRedo(),
+      onThemeChange: (theme: MarkmapThemeName) => {
+        if (setFrontmatterMarkmapOption(this.doc, "theme", theme)) {
+          void this.commitMutation(this.selectedId ?? this.doc.root.id);
+        }
+      },
+      onLayoutChange: (layout: MarkmapLayoutName) => {
+        if (setFrontmatterMarkmapOption(this.doc, "layout", layout)) {
+          void this.commitMutation(this.selectedId ?? this.doc.root.id);
+        }
+      },
     });
+
+    this.registerEvent(
+      this.app.workspace.on("css-change", () => {
+        void this.renderCurrent(false);
+      }),
+    );
 
     this.interactions = new InteractionController(
       wrapper,
@@ -118,20 +165,9 @@ export class MindMapView extends TextFileView {
             void this.commitMutation(sourceId);
           }
         },
-        onToggleCheckbox: (nodeId, inPlace = false) => {
+        onToggleCheckbox: (nodeId) => {
           if (toggleCheckboxState(this.doc, nodeId)) {
-            if (inPlace) {
-              const loc = findNodeLocation(this.doc.root, nodeId);
-              if (loc) {
-                this.renderer?.syncCheckboxState(
-                  nodeId,
-                  loc.node.checkbox === "checked",
-                );
-              }
-              void this.commitMutation(nodeId, false, true);
-            } else {
-              void this.commitMutation(nodeId);
-            }
+            void this.commitMutation(nodeId);
           }
         },
         onRemoveCheckbox: (nodeId) => {
@@ -244,9 +280,21 @@ export class MindMapView extends TextFileView {
     this.renderer?.setSelectedNode(nodeId);
   }
 
+  private applyFoldIdsFromCanvas(foldedIds: ReadonlySet<string>): void {
+    if (syncFoldIdsToDoc(this.doc, foldedIds)) {
+      // Skip full re-render so Markmap's fold animation finishes without flicker
+      void this.commitMutation(
+        this.selectedId ?? this.doc.root.id,
+        false,
+        true,
+      );
+    }
+  }
+
   private async renderCurrent(fitView: boolean): Promise<void> {
     if (!this.renderer) return;
-    await this.renderer.render(this.doc, fitView);
+    const compiled = await this.renderer.render(this.doc, fitView);
+    this.toolbar?.updateViewOptions(compiled.themeName, compiled.layoutName);
     this.renderer.setSelectedNode(this.selectedId);
   }
 

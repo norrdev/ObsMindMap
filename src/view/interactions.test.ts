@@ -16,12 +16,18 @@ function key(k: string, mods: Partial<KeyInput> = {}): KeyInput {
 }
 
 describe("computeDropPosition", () => {
-  test("maps top/middle/bottom zones and forces child on root", () => {
-    expect(computeDropPosition(0.1, false)).toBe("before");
-    expect(computeDropPosition(0.5, false)).toBe("child");
-    expect(computeDropPosition(0.9, false)).toBe("after");
-    expect(computeDropPosition(0.05, true)).toBe("child");
-    expect(computeDropPosition(0.95, true)).toBe("child");
+  test("maps top/middle/bottom zones in tree and two-sided layouts and forces child on root", () => {
+    expect(computeDropPosition(0.5, 0.1, false, "tree")).toBe("before");
+    expect(computeDropPosition(0.5, 0.5, false, "tree")).toBe("child");
+    expect(computeDropPosition(0.5, 0.9, false, "two-sided")).toBe("after");
+    expect(computeDropPosition(0.1, 0.05, true, "tree")).toBe("child");
+    expect(computeDropPosition(0.9, 0.95, true, "org-chart")).toBe("child");
+  });
+
+  test("maps left/middle/right zones in org-chart layout", () => {
+    expect(computeDropPosition(0.1, 0.5, false, "org-chart")).toBe("before");
+    expect(computeDropPosition(0.5, 0.1, false, "org-chart")).toBe("child");
+    expect(computeDropPosition(0.9, 0.5, false, "org-chart")).toBe("after");
   });
 });
 
@@ -50,6 +56,16 @@ describe("resolveKeyboardIntent", () => {
       nodeId: a.id,
     });
     expect(resolveKeyboardIntent(key("ArrowLeft"), doc, root.id)).toBeNull();
+  });
+
+  test("does not descend into hidden children when node is folded", () => {
+    const foldedDoc = parseMarkdown(
+      "# Root\n- Folded\n  <!-- markmap: fold -->\n  - Hidden\n",
+    );
+    const folded = foldedDoc.root.children[0]!;
+    expect(
+      resolveKeyboardIntent(key("ArrowRight"), foldedDoc, folded.id),
+    ).toBeNull();
   });
 
   test("handles add, edit, delete, checkbox, clipboard, and undo/redo shortcuts", () => {
