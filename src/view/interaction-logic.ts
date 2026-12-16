@@ -22,6 +22,29 @@ export type KeyboardIntent =
   | { type: "delete"; nodeId: string }
   | { type: "select"; nodeId: string };
 
+export const LONG_PRESS_MS = 500;
+export const LONG_PRESS_MOVE_THRESHOLD_PX = 10;
+
+export function isLongPressMoveExceeded(dx: number, dy: number): boolean {
+  return Math.hypot(dx, dy) > LONG_PRESS_MOVE_THRESHOLD_PX;
+}
+
+export type MobileNodeAction = "add-child" | "add-sibling" | "edit" | "menu";
+
+export function getMobileNodeActions(isRoot: boolean): MobileNodeAction[] {
+  return isRoot
+    ? ["add-child", "edit", "menu"]
+    : ["add-child", "add-sibling", "edit", "menu"];
+}
+
+export function shouldStartNodeDrag(
+  pointerType: string,
+  button: number,
+  isEditing: boolean,
+): boolean {
+  return pointerType !== "touch" && button === 0 && !isEditing;
+}
+
 export function computeDropPosition(
   relX: number,
   relY: number,

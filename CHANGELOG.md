@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- **Obsidian Mobile Support** (`manifest.json`, `src/view/interactions.ts`, `src/view/interaction-logic.ts`, `src/view/MindMapView.ts`, `src/view/interactions.test.ts`, `README.md`): Enabled loading on Obsidian Mobile (`isDesktopOnly: false`), added a floating selection action bar (`+ Child`, `+ Sibling`, `Edit`, `...`) with empty-canvas tap deselection, and added single-finger touch long-press to open Obsidian's native node menu.
+- **Mobile Inline Editor & Responsive Toolbar** (`src/view/interactions.ts`, `styles.css`): Pinned the mobile inline node editor to the top of the view above the on-screen keyboard with `16px` font size and explicit `Done` / `Cancel` controls, and added `.is-mobile` horizontal-scroll toolbar styling with `>= 36px` tap targets and bottom safe-area insets.
+
+### Changed
+
+- **Touch Gesture Separation & Pointer Cleanup** (`src/view/interactions.ts`, `src/view/interaction-logic.ts`): Scoped pointer drag-and-drop to mouse/pen pointers so single-finger pan and two-finger pinch-zoom pass cleanly to `d3-zoom` even when starting on a node, and added `pointercancel` drag cleanup.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

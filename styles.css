@@ -17,6 +17,7 @@
   flex: 1;
   display: block;
   user-select: none;
+  touch-action: none;
 }
 
 .obsmindmap-svg g[data-node-id].is-selected {
@@ -146,4 +147,80 @@
 .obsmindmap-toolbar button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.obsmindmap-node-actions {
+  position: absolute;
+  right: 8px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  max-width: calc(100% - 16px);
+  overflow-x: auto;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.obsmindmap-node-actions button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.obsmindmap-inline-editor-bar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 6px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.obsmindmap-inline-editor-bar .obsmindmap-inline-editor {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+
+.obsmindmap-inline-editor-bar button {
+  min-height: 36px;
+  padding: 6px 12px;
+  flex-shrink: 0;
+}
+
+.is-mobile .obsmindmap-toolbar {
+  left: 8px;
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 16px);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.is-mobile .obsmindmap-toolbar button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.is-mobile .obsmindmap-toolbar-select {
+  height: 36px;
+  font-size: 13px;
+  flex-shrink: 0;
 }

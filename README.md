@@ -1,6 +1,6 @@
 # ObsMindMap
 
-Desktop Obsidian plugin for viewing, creating, and visually editing [Markmap](https://markmap.js.org/) mind maps stored as standard `.md` notes.
+Obsidian plugin (desktop and mobile) for viewing, creating, and visually editing [Markmap](https://markmap.js.org/) mind maps stored as standard `.md` notes.
 
 ![ObsMindMap screenshot](docs/screenshot.jpg)
 
@@ -45,6 +45,8 @@ Interactive collapse and expand actions (clicking a node's fold circle, `Cmd/Ctr
 | Undo / Redo                     | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` (`Cmd/Ctrl+Y`)     |
 | Open `[[WikiLink]]`             | Click link (`Cmd/Ctrl+Click` for new tab)            |
 | Collapse / expand branch        | Click fold circle (`Cmd/Ctrl+Click` for recursive)   |
+
+On **mobile**, tap any node to select it and show the quick action bar (`+ Child`, `+ Sibling`, `Edit`, `...`), long-press a node for the full action menu (including `Cut` / `Paste as child`), tap empty canvas to deselect, and drag/pinch anywhere to pan and zoom.
 
 ## Installation
 

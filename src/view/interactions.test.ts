@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { parseMarkdown } from "../document/parser.ts";
 import {
   computeDropPosition,
+  getMobileNodeActions,
+  isLongPressMoveExceeded,
+  LONG_PRESS_MOVE_THRESHOLD_PX,
   resolveKeyboardIntent,
+  shouldStartNodeDrag,
   type KeyInput,
 } from "./interaction-logic.ts";
 
@@ -14,6 +18,35 @@ function key(k: string, mods: Partial<KeyInput> = {}): KeyInput {
     shiftKey: mods.shiftKey ?? false,
   };
 }
+
+describe("shouldStartNodeDrag", () => {
+  test("blocks touch pointers, non-primary buttons, and active editing while allowing mouse and pen", () => {
+    expect(shouldStartNodeDrag("mouse", 0, false)).toBe(true);
+    expect(shouldStartNodeDrag("pen", 0, false)).toBe(true);
+    expect(shouldStartNodeDrag("touch", 0, false)).toBe(false);
+    expect(shouldStartNodeDrag("mouse", 2, false)).toBe(false);
+    expect(shouldStartNodeDrag("mouse", 0, true)).toBe(false);
+  });
+  test("flags touch movement beyond the long-press threshold", () => {
+    expect(isLongPressMoveExceeded(0, 0)).toBe(false);
+    expect(isLongPressMoveExceeded(LONG_PRESS_MOVE_THRESHOLD_PX, 0)).toBe(
+      false,
+    );
+    expect(isLongPressMoveExceeded(8, 8)).toBe(true);
+    expect(isLongPressMoveExceeded(0, LONG_PRESS_MOVE_THRESHOLD_PX + 1)).toBe(
+      true,
+    );
+  });
+  test("omits add-sibling on root and includes all quick actions on non-root nodes", () => {
+    expect(getMobileNodeActions(true)).toEqual(["add-child", "edit", "menu"]);
+    expect(getMobileNodeActions(false)).toEqual([
+      "add-child",
+      "add-sibling",
+      "edit",
+      "menu",
+    ]);
+  });
+});
 
 describe("computeDropPosition", () => {
   test("maps top/middle/bottom zones in tree and two-sided layouts and forces child on root", () => {

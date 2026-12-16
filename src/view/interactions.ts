@@ -7,7 +7,11 @@ import {
 import type { MindMapDoc } from "../document/types.ts";
 import {
   computeDropPosition,
+  getMobileNodeActions,
+  isLongPressMoveExceeded,
+  LONG_PRESS_MS,
   resolveKeyboardIntent,
+  shouldStartNodeDrag,
 } from "./interaction-logic.ts";
 import type { MarkmapLayoutName, MarkmapRenderer } from "./renderer.ts";
 
@@ -38,6 +42,14 @@ interface DragState {
   position: DropPosition | null;
 }
 
+interface LongPressState {
+  pointerId: number;
+  nodeId: string;
+  startX: number;
+  startY: number;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 const DRAG_THRESHOLD_PX = 5;
 
 export class InteractionController {
@@ -45,12 +57,20 @@ export class InteractionController {
   private svgEl: SVGSVGElement;
   private renderer: MarkmapRenderer;
   private cb: InteractionCallbacks;
+  private isMobile: boolean;
+  private selectedNodeId: string | null = null;
+  private mobileActionBar: HTMLDivElement | null = null;
+  private mobileSiblingBtn: HTMLButtonElement | null = null;
 
   private editorEl: HTMLTextAreaElement | null = null;
+  private editorContainerEl: HTMLElement | null = null;
   private editingNodeId: string | null = null;
   private cancelActiveEditor: (() => void) | null = null;
 
   private drag: DragState | null = null;
+  private longPress: LongPressState | null = null;
+  private longPressTriggered = false;
+  private suppressClickUntil = 0;
   private ghostEl: HTMLDivElement | null = null;
   private dropIndicatorEl: HTMLDivElement;
 
@@ -59,15 +79,21 @@ export class InteractionController {
     svgEl: SVGSVGElement,
     renderer: MarkmapRenderer,
     cb: InteractionCallbacks,
+    isMobile = false,
   ) {
     this.container = container;
     this.svgEl = svgEl;
     this.renderer = renderer;
     this.cb = cb;
+    this.isMobile = isMobile;
 
     this.dropIndicatorEl = document.createElement("div");
     this.dropIndicatorEl.className = "obsmindmap-drop-indicator";
     this.container.appendChild(this.dropIndicatorEl);
+
+    if (this.isMobile) {
+      this.createMobileActionBar();
+    }
 
     this.svgEl.addEventListener("click", this.handleSvgClick);
     // Capture phase so double-click on a node opens inline edit before d3-zoom's dblclick.zoom
@@ -76,6 +102,7 @@ export class InteractionController {
     this.svgEl.addEventListener("pointerdown", this.handlePointerDown, true);
     window.addEventListener("pointermove", this.handlePointerMove);
     window.addEventListener("pointerup", this.handlePointerUp);
+    window.addEventListener("pointercancel", this.handlePointerCancel);
     this.container.addEventListener("keydown", this.handleKeyDown);
   }
 
@@ -95,6 +122,13 @@ export class InteractionController {
   }
 
   private handleSvgClick = (e: MouseEvent): void => {
+    if (this.longPressTriggered || Date.now() < this.suppressClickUntil) {
+      this.longPressTriggered = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
     // Ignore fold toggles, checkboxes, note dots, and links (handled by markmap / renderer)
     if (this.isInteractiveTarget(e)) {
       return;
@@ -104,6 +138,8 @@ export class InteractionController {
     if (nodeId) {
       this.cb.onSelect(nodeId);
       this.container.focus({ preventScroll: true });
+    } else {
+      this.cb.onSelect(null);
     }
   };
 
@@ -122,10 +158,23 @@ export class InteractionController {
   };
 
   private handleContextMenu = (e: MouseEvent): void => {
+    this.cancelLongPress();
+    if (this.longPressTriggered || Date.now() < this.suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const nodeId = this.getNodeIdFromEvent(e);
     if (!nodeId) return;
     e.preventDefault();
     e.stopPropagation();
+    this.openNodeMenu(nodeId, { x: e.clientX, y: e.clientY });
+  };
+
+  private openNodeMenu(
+    nodeId: string,
+    position: { x: number; y: number },
+  ): void {
     this.cb.onSelect(nodeId);
 
     const doc = this.cb.getDoc();
@@ -204,8 +253,67 @@ export class InteractionController {
       );
     }
 
-    menu.showAtMouseEvent(e);
-  };
+    menu.showAtPosition(position);
+  }
+
+  setSelectedNode(nodeId: string | null): void {
+    this.selectedNodeId = nodeId;
+    this.updateMobileActionBar();
+  }
+
+  private createMobileActionBar(): void {
+    const bar = document.createElement("div");
+    bar.className = "obsmindmap-node-actions";
+    bar.style.display = "none";
+
+    const addBtn = (
+      label: string,
+      onAction: (nodeId: string, btn: HTMLButtonElement) => void,
+    ) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.selectedNodeId) {
+          onAction(this.selectedNodeId, btn);
+        }
+      });
+      bar.appendChild(btn);
+      return btn;
+    };
+
+    addBtn("+ Child", (nodeId) => this.cb.onAddChild(nodeId));
+    this.mobileSiblingBtn = addBtn("+ Sibling", (nodeId) =>
+      this.cb.onAddSibling(nodeId),
+    );
+    addBtn("Edit", (nodeId) => this.startInlineEdit(nodeId));
+    addBtn("...", (nodeId, btn) => {
+      const rect = btn.getBoundingClientRect();
+      this.openNodeMenu(nodeId, { x: rect.left, y: rect.top });
+    });
+
+    this.mobileActionBar = bar;
+    this.container.appendChild(bar);
+  }
+
+  private updateMobileActionBar(): void {
+    if (!this.mobileActionBar) return;
+    if (!this.isMobile || !this.selectedNodeId || this.editingNodeId !== null) {
+      this.mobileActionBar.style.display = "none";
+      return;
+    }
+
+    const doc = this.cb.getDoc();
+    const actions = getMobileNodeActions(this.selectedNodeId === doc.root.id);
+    if (this.mobileSiblingBtn) {
+      this.mobileSiblingBtn.style.display = actions.includes("add-sibling")
+        ? ""
+        : "none";
+    }
+    this.mobileActionBar.style.display = "flex";
+  }
 
   startInlineEdit(nodeId: string): void {
     this.cancelInlineEdit();
@@ -216,47 +324,56 @@ export class InteractionController {
 
     const screenRect = this.renderer.getNodeScreenRect(nodeId);
     const nodeG = this.renderer.getNodeElement(nodeId);
-    if (!screenRect && !nodeG) return;
+    if (!this.isMobile && !screenRect && !nodeG) return;
 
-    const nodeRect = screenRect
-      ? {
-          left: screenRect.x,
-          top: screenRect.y,
-          width: screenRect.width,
-          height: screenRect.height,
-        }
-      : nodeG!.getBoundingClientRect();
     const containerRect = this.container.getBoundingClientRect();
-
     const textarea = document.createElement("textarea");
     textarea.className = "obsmindmap-inline-editor";
     textarea.value = loc.node.text;
     textarea.rows = 1;
 
-    const maxWidth = Math.max(240, containerRect.width - 16);
-    const desiredWidth = Math.max(
-      260,
-      nodeRect.width + 48,
-      Math.min(520, loc.node.text.length * 8 + 32),
-    );
-    const width = Math.min(maxWidth, desiredWidth);
-    const left = Math.max(
-      8,
-      Math.min(
-        nodeRect.left - containerRect.left,
-        containerRect.width - width - 8,
-      ),
-    );
-    textarea.style.left = `${left}px`;
-    textarea.style.width = `${width}px`;
+    let nodeTop = 8;
+    if (!this.isMobile) {
+      const nodeRect = screenRect
+        ? {
+            left: screenRect.x,
+            top: screenRect.y,
+            width: screenRect.width,
+            height: screenRect.height,
+          }
+        : nodeG!.getBoundingClientRect();
+      nodeTop = nodeRect.top - containerRect.top;
+      const maxWidth = Math.max(240, containerRect.width - 16);
+      const desiredWidth = Math.max(
+        260,
+        nodeRect.width + 48,
+        Math.min(520, loc.node.text.length * 8 + 32),
+      );
+      const width = Math.min(maxWidth, desiredWidth);
+      const left = Math.max(
+        8,
+        Math.min(
+          nodeRect.left - containerRect.left,
+          containerRect.width - width - 8,
+        ),
+      );
+      textarea.style.left = `${left}px`;
+      textarea.style.width = `${width}px`;
+    } else {
+      textarea.enterKeyHint = "done";
+    }
 
     const autoResize = () => {
       textarea.style.height = "auto";
-      const nextHeight = Math.min(240, Math.max(32, textarea.scrollHeight));
+      const nextHeight = Math.min(
+        this.isMobile ? 160 : 240,
+        Math.max(32, textarea.scrollHeight),
+      );
       textarea.style.height = `${nextHeight}px`;
-      const maxTop = Math.max(8, containerRect.height - nextHeight - 8);
-      const rawTop = nodeRect.top - containerRect.top;
-      textarea.style.top = `${Math.max(8, Math.min(rawTop, maxTop))}px`;
+      if (!this.isMobile) {
+        const maxTop = Math.max(8, containerRect.height - nextHeight - 8);
+        textarea.style.top = `${Math.max(8, Math.min(nodeTop, maxTop))}px`;
+      }
     };
 
     let finished = false;
@@ -294,7 +411,42 @@ export class InteractionController {
     this.editorEl = textarea;
     this.editingNodeId = nodeId;
     this.cancelActiveEditor = cancel;
-    this.container.appendChild(textarea);
+    this.updateMobileActionBar();
+
+    if (this.isMobile) {
+      const bar = document.createElement("div");
+      bar.className = "obsmindmap-inline-editor-bar";
+      bar.appendChild(textarea);
+
+      const addEditorBtn = (
+        label: string,
+        cls: string,
+        onAction: () => void,
+      ) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = cls;
+        btn.textContent = label;
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onAction();
+        });
+        bar.appendChild(btn);
+      };
+      addEditorBtn("Done", "mod-cta", commit);
+      addEditorBtn("Cancel", "", cancel);
+
+      this.editorContainerEl = bar;
+      this.container.appendChild(bar);
+    } else {
+      this.editorContainerEl = null;
+      this.container.appendChild(textarea);
+    }
+
     autoResize();
     textarea.focus();
     textarea.select();
@@ -310,10 +462,12 @@ export class InteractionController {
   }
 
   private cleanupEditor(): void {
-    this.editorEl?.remove();
+    (this.editorContainerEl ?? this.editorEl)?.remove();
+    this.editorContainerEl = null;
     this.editorEl = null;
     this.editingNodeId = null;
     this.cancelActiveEditor = null;
+    this.updateMobileActionBar();
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -364,8 +518,57 @@ export class InteractionController {
     }
   };
 
+  private cancelLongPress(): void {
+    if (!this.longPress) return;
+    clearTimeout(this.longPress.timer);
+    this.longPress = null;
+  }
+
+  private endTouchGesture(): void {
+    this.cancelLongPress();
+    if (this.longPressTriggered) {
+      this.suppressClickUntil = Date.now() + 400;
+      this.longPressTriggered = false;
+    }
+  }
+
   private handlePointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0 || this.editingNodeId !== null) return;
+    if (!e.isPrimary) {
+      this.cancelLongPress();
+      return;
+    }
+
+    if (e.pointerType === "touch") {
+      this.longPressTriggered = false;
+      if (this.editingNodeId !== null || this.isInteractiveTarget(e)) return;
+      const nodeId = this.getNodeIdFromEvent(e);
+      if (!nodeId) return;
+      this.cancelLongPress();
+      const pos = { x: e.clientX, y: e.clientY };
+      this.longPress = {
+        pointerId: e.pointerId,
+        nodeId,
+        startX: e.clientX,
+        startY: e.clientY,
+        timer: setTimeout(() => {
+          this.longPress = null;
+          this.longPressTriggered = true;
+          this.suppressClickUntil = Date.now() + 400;
+          this.openNodeMenu(nodeId, pos);
+        }, LONG_PRESS_MS),
+      };
+      return;
+    }
+
+    if (
+      !shouldStartNodeDrag(
+        e.pointerType,
+        e.button,
+        this.editingNodeId !== null,
+      )
+    ) {
+      return;
+    }
     if (this.isInteractiveTarget(e)) {
       return;
     }
@@ -390,6 +593,17 @@ export class InteractionController {
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
+    if (
+      this.longPress &&
+      e.pointerId === this.longPress.pointerId &&
+      isLongPressMoveExceeded(
+        e.clientX - this.longPress.startX,
+        e.clientY - this.longPress.startY,
+      )
+    ) {
+      this.cancelLongPress();
+    }
+
     if (!this.drag) return;
 
     const dx = e.clientX - this.drag.startX;
@@ -454,6 +668,7 @@ export class InteractionController {
   };
 
   private handlePointerUp = (): void => {
+    this.endTouchGesture();
     if (!this.drag) return;
     const { active, sourceId, targetId, position } = this.drag;
     this.endDragVisuals();
@@ -462,6 +677,13 @@ export class InteractionController {
     if (active && targetId && position) {
       this.cb.onMove(sourceId, targetId, position);
     }
+  };
+
+  private handlePointerCancel = (): void => {
+    this.endTouchGesture();
+    if (!this.drag) return;
+    this.endDragVisuals();
+    this.drag = null;
   };
 
   private startDragVisuals(sourceId: string): void {
@@ -543,8 +765,12 @@ export class InteractionController {
   }
 
   destroy(): void {
+    this.cancelLongPress();
     this.cancelInlineEdit();
     this.endDragVisuals();
+    this.mobileActionBar?.remove();
+    this.mobileActionBar = null;
+    this.mobileSiblingBtn = null;
     this.dropIndicatorEl.remove();
     this.svgEl.removeEventListener("click", this.handleSvgClick);
     this.svgEl.removeEventListener("dblclick", this.handleSvgDblClick, true);
@@ -552,6 +778,7 @@ export class InteractionController {
     this.svgEl.removeEventListener("pointerdown", this.handlePointerDown, true);
     window.removeEventListener("pointermove", this.handlePointerMove);
     window.removeEventListener("pointerup", this.handlePointerUp);
+    window.removeEventListener("pointercancel", this.handlePointerCancel);
     this.container.removeEventListener("keydown", this.handleKeyDown);
   }
 }

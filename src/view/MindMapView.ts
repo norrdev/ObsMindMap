@@ -1,4 +1,4 @@
-import { Notice, TextFileView, WorkspaceLeaf } from "obsidian";
+import { Notice, Platform, TextFileView, WorkspaceLeaf } from "obsidian";
 import {
   addChildNode,
   addSiblingNode,
@@ -210,6 +210,7 @@ export class MindMapView extends TextFileView {
         onUndo: () => this.applyUndo(),
         onRedo: () => this.applyRedo(),
       },
+      Platform.isMobile,
     );
   }
 
@@ -278,6 +279,7 @@ export class MindMapView extends TextFileView {
   private selectNode(nodeId: string | null): void {
     this.selectedId = nodeId;
     this.renderer?.setSelectedNode(nodeId);
+    this.interactions?.setSelectedNode(nodeId);
   }
 
   private applyFoldIdsFromCanvas(foldedIds: ReadonlySet<string>): void {
@@ -296,6 +298,7 @@ export class MindMapView extends TextFileView {
     const compiled = await this.renderer.render(this.doc, fitView);
     this.toolbar?.updateViewOptions(compiled.themeName, compiled.layoutName);
     this.renderer.setSelectedNode(this.selectedId);
+    this.interactions?.setSelectedNode(this.selectedId);
   }
 
   private async commitMutation(
