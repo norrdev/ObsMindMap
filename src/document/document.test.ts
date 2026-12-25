@@ -16,6 +16,7 @@ import {
 } from "./ops.ts";
 import { parseMarkdown } from "./parser.ts";
 import { createNewMindMapMarkdown, serializeMarkdown } from "./serializer.ts";
+import type { MindMapDoc, MindMapNode } from "./types.ts";
 
 describe("parseMarkdown & serializeMarkdown", () => {
   test("round-trips hybrid headings, lists, checkboxes, frontmatter, and fold markers", () => {
@@ -126,6 +127,149 @@ describe("parseMarkdown & serializeMarkdown", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+describe("files survive a round trip", () => {
+  const cases: Record<string, string> = {
+    "blank lines between paragraphs":
+      "# T\n\nFirst.\n\nSecond.\n\n---\n\n- a\n\nAfter the list.\n",
+    "bullets nested in numbered items":
+      "# T\n1. One\n   - Sub\n10. Ten\n    - Sub\n",
+    "code opened on the bullet line":
+      "# T\n- ```py\n  # comment\n\n  x = 1\n  ```\n- Next\n## After\n",
+    "code fence inside a longer fence":
+      "# T\n````md\n```js\n# a\n\n- b\n```\n````\n## After\n",
+  };
+  for (const [name, input] of Object.entries(cases)) {
+    test(name, () => {
+      expect(serializeMarkdown(parseMarkdown(input))).toBe(input);
+    });
+  }
+});
+
+describe("code fences", () => {
+  const childTexts = (md: string) =>
+    parseMarkdown(md).root.children.map((c) => c.text);
+
+  test("deleting a code item keeps the rest of the file", () => {
+    const doc = parseMarkdown(
+      "# T\n- ```py\n  x = 1\n  ```\n- Keep\n## Chapter\n",
+    );
+    deleteNode(doc, doc.root.children[0]!.id);
+    expect(serializeMarkdown(doc)).toBe("# T\n- Keep\n## Chapter\n");
+  });
+
+  test("inline triple backticks do not open a block", () => {
+    expect(childTexts("# T\n```code``` here\n## Next\n")).toEqual(["Next"]);
+  });
+
+  test("a shorter fence does not close a longer one", () => {
+    expect(childTexts("# T\n````md\n```\n# a\n```\n````\n## Next\n")).toEqual([
+      "Next",
+    ]);
+  });
+
+  test("a block left open on a bullet ends with that item", () => {
+    expect(childTexts("# T\n- ```js\n- Next\n")).toEqual(["", "Next"]);
+  });
+
+  test("a fold comment is not written into the code", () => {
+    const doc = parseMarkdown("# T\n- ```py\n  x\n  ```\n  - child\n");
+    foldAllNodes(doc);
+    const reopened = parseMarkdown(serializeMarkdown(doc)).root.children[0]!;
+    expect(reopened.foldMode).toBe("fold");
+    expect(reopened.extraLines.map((l) => l.trim())).toEqual([
+      "```py",
+      "x",
+      "```",
+    ]);
+    expect(reopened.children.length).toBe(1);
+  });
+});
+
+describe("extra lines follow their node", () => {
+  test("moving an item deeper re-indents its code block", () => {
+    const doc = parseMarkdown(
+      "# R\n- a\n  - b\n- c\n  ```\n    code\n\n  ```\n",
+    );
+    const [a, c] = doc.root.children;
+    moveNode(doc, c!.id, a!.children[0]!.id, "child");
+    expect(serializeMarkdown(doc)).toBe(
+      "# R\n- a\n  - b\n    - c\n      ```\n        code\n\n      ```\n",
+    );
+  });
+
+  test("turning a heading into a checkbox indents its text", () => {
+    const doc = parseMarkdown("# R\n## Part\n```\ncode\n```\n- x\n");
+    toggleCheckboxState(doc, doc.root.children[0]!.id);
+    expect(serializeMarkdown(doc)).toBe(
+      "# R\n- [ ] Part\n  ```\n  code\n  ```\n  - x\n",
+    );
+  });
+
+  test("tab-indented text stays inside its item", () => {
+    const doc = parseMarkdown("- a\n\t- b\n\t\t```\n\t\tcode\n\t\t```\n");
+    const out = serializeMarkdown(doc);
+    expect(out).toBe("- a\n  - b\n      ```\n      code\n      ```\n");
+  });
+
+  test("wide bullet spacing does not change the code", () => {
+    const doc = parseMarkdown("-   ```\n    code\n    ```\n");
+    expect(serializeMarkdown(doc)).toBe("- ```\n  code\n  ```\n");
+  });
+
+  test("text after a list stays outside it when the list moves", () => {
+    const doc = parseMarkdown("# R\n- a\n- b\n\nOutro\n");
+    const [a, b] = doc.root.children;
+    moveNode(doc, b!.id, a!.id, "child");
+    expect(serializeMarkdown(doc)).toBe("# R\n- a\n  - b\n\nOutro\n");
+  });
+});
+
+describe("saved structure matches the map", () => {
+  type Tree = [string, Tree[]];
+  const shape = (node: MindMapNode): Tree => [
+    node.text,
+    node.children.map(shape),
+  ];
+  const expectSameAfterReopen = (doc: MindMapDoc) =>
+    expect(shape(parseMarkdown(serializeMarkdown(doc), "Note").root)).toEqual(
+      shape(doc.root),
+    );
+
+  test("adding a child to a note with several H1 headings", () => {
+    const doc = parseMarkdown("# A\n# B\n", "Note");
+    addChildNode(doc, doc.root.id, "New");
+    expect(doc.root.children.map((c) => c.text)).toEqual(["A", "B", "New"]);
+    expectSameAfterReopen(doc);
+  });
+
+  test("moving a sub-heading next to a top-level heading", () => {
+    const doc = parseMarkdown("# A\n## A1\n### Deep\n# B\n", "Note");
+    const [a, b] = doc.root.children;
+    moveNode(doc, a!.children[0]!.id, b!.id, "after");
+    expect(doc.root.children.map((c) => c.text)).toEqual(["A", "B", "A1"]);
+    expectSameAfterReopen(doc);
+  });
+
+  test("adding a checkbox to an H1", () => {
+    const doc = parseMarkdown("# A\n# B\n# C\n", "Note");
+    toggleCheckboxState(doc, doc.root.children[1]!.id);
+    expectSameAfterReopen(doc);
+  });
+
+  test("a file title without a line of its own cannot get a checkbox", () => {
+    const doc = parseMarkdown("# A\n# B\n", "Note");
+    expect(toggleCheckboxState(doc, doc.root.id)).toBe(false);
+  });
+
+  test("moving a heading between deeper siblings", () => {
+    const doc = parseMarkdown("# R\n### a\n### b\n## z\n");
+    const [a, , z] = doc.root.children;
+    moveNode(doc, z!.id, a!.id, "after");
+    expect(doc.root.children.map((c) => c.text)).toEqual(["a", "z", "b"]);
+    expectSameAfterReopen(doc);
   });
 });
 
@@ -245,7 +389,7 @@ describe("tree mutation operations", () => {
       "# Root\n## Section\n<!-- markmap: foldAll -->\n- Leaf\n- Branch\n  - Deep\n",
     );
     const section = doc.root.children[0]!;
-    expect(setNodeFold(doc, section.id, "none")).toBe(true);
+    expect(setNodeFold(section, "none")).toBe(true);
     expect(section.foldMode).toBe("none");
     expect(section.children[0]!.foldMode).toBe("none");
     expect(section.children[1]!.foldMode).toBe("foldAll");
@@ -313,6 +457,22 @@ describe("tree mutation operations", () => {
     expect(existingBlock.frontmatter).toBe(
       "---\ntitle: Demo\nmarkmap:\n  colorFreezeLevel: 2\n  theme: cards\n  layout: two-sided\nauthor: me\n---",
     );
+    const commented = parseMarkdown(
+      "---\nmarkmap: # options\n  theme: cards\n---\n\n# Root\n",
+    );
+    setFrontmatterMarkmapOption(commented, "theme", "minimal");
+    expect(commented.frontmatter).toBe(
+      "---\nmarkmap: # options\n  theme: minimal\n---",
+    );
+
+    const commentedFlow = parseMarkdown(
+      "---\nmarkmap: { maxWidth: 200 } # options\n---\n\n# Root\n",
+    );
+    setFrontmatterMarkmapOption(commentedFlow, "theme", "minimal");
+    expect(commentedFlow.frontmatter).toBe(
+      "---\nmarkmap:\n  maxWidth: 200\n  theme: minimal\n---",
+    );
+
     // Idempotent when unchanged
     expect(setFrontmatterMarkmapOption(existingBlock, "theme", "cards")).toBe(
       false,

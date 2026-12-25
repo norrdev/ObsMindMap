@@ -93,43 +93,31 @@ function shiftHeadingLevels(node: MindMapNode, delta: number): void {
 }
 
 /**
- * In Markdown, a list item emitted after a heading sibling under the same
- * heading parent gets absorbed into that preceding heading on re-parse.
- * Keep list items with checkboxes before headings, and promote plain list
- * items after a heading to child headings when heading depth allows.
+ * In Markdown, everything after a heading belongs to it until a heading of the
+ * same or a higher rank. Siblings after a heading that would be absorbed on
+ * re-parse are raised to that heading's level. Items with checkboxes cannot be
+ * headings, so they move before the first heading instead.
  */
 function ensureValidHeadingListOrder(parent: MindMapNode): void {
-  if (parent.kind !== "heading") return;
-  let seenHeading = false;
-  const checkboxListsToHoist: MindMapNode[] = [];
+  if (parent.kind === "list") return;
+  const beforeHeadings: MindMapNode[] = [];
+  const fromFirstHeading: MindMapNode[] = [];
+  let level = 0;
 
-  for (let i = 0; i < parent.children.length; i++) {
-    const child = parent.children[i]!;
+  for (const child of parent.children) {
     if (child.kind === "heading") {
-      seenHeading = true;
-      continue;
-    }
-    if (!seenHeading || child.kind !== "list") continue;
-
-    if (child.checkbox === "none" && parent.headingLevel < 6) {
+      if (level > 0 && child.headingLevel > level) {
+        shiftHeadingLevels(child, level - child.headingLevel);
+      }
+      level = child.headingLevel;
+    } else if (level > 0 && child.checkbox === "none") {
       child.kind = "heading";
-      child.headingLevel = parent.headingLevel + 1;
+      child.headingLevel = level;
       child.listMarker = "";
-    } else {
-      checkboxListsToHoist.push(child);
-      parent.children.splice(i, 1);
-      i--;
     }
+    (child.kind === "heading" ? fromFirstHeading : beforeHeadings).push(child);
   }
-
-  if (checkboxListsToHoist.length > 0) {
-    const firstHeadingIdx = parent.children.findIndex(
-      (c) => c.kind === "heading",
-    );
-    const insertAt =
-      firstHeadingIdx === -1 ? parent.children.length : firstHeadingIdx;
-    parent.children.splice(insertAt, 0, ...checkboxListsToHoist);
-  }
+  parent.children = [...beforeHeadings, ...fromFirstHeading];
 }
 
 export function addChildNode(
@@ -140,24 +128,10 @@ export function addChildNode(
   const loc = findNodeLocation(doc.root, parentId);
   if (!loc) return null;
 
-  const hasHeadingChild =
-    loc.node.kind === "heading" &&
-    loc.node.headingLevel < 6 &&
-    loc.node.children.some((c) => c.kind === "heading");
-
-  const child = hasHeadingChild
-    ? createNode({
-        kind: "heading",
-        headingLevel: loc.node.headingLevel + 1,
-        text,
-      })
-    : createNode({
-        kind: "list",
-        listMarker: "-",
-        text,
-      });
+  const child = createNode({ kind: "list", text });
   loc.node.foldMode = "none";
   loc.node.children.push(child);
+  ensureValidHeadingListOrder(loc.node);
   return child;
 }
 
@@ -272,7 +246,7 @@ export function toggleCheckboxState(doc: MindMapDoc, nodeId: string): boolean {
   const loc = findNodeLocation(doc.root, nodeId);
   if (!loc) return false;
   const node = loc.node;
-  if (node.id === doc.root.id && !doc.isVirtualRoot) return false;
+  if (node.id === doc.root.id) return false;
 
   if (node.checkbox === "none") {
     if (node.kind === "heading") {
@@ -331,26 +305,52 @@ export function pasteMarkdownUnderNode(
   return nodesToInsert;
 }
 
-export function setNodeFold(
-  doc: MindMapDoc,
-  nodeId: string,
-  mode: FoldMode,
-): boolean {
-  const loc = findNodeLocation(doc.root, nodeId);
-  if (!loc) return false;
-  if (loc.node.foldMode === mode) return false;
+export function setNodeFold(node: MindMapNode, mode: FoldMode): boolean {
+  if (node.foldMode === mode) return false;
 
   // Expanding a recursive foldAll node reveals direct children while keeping collapsible subtrees collapsed
-  if (loc.node.foldMode === "foldAll" && mode === "none") {
-    for (const child of loc.node.children) {
+  if (node.foldMode === "foldAll" && mode === "none") {
+    for (const child of node.children) {
       if (child.children.length > 0 && child.foldMode === "none") {
         child.foldMode = "foldAll";
       }
     }
   }
 
-  loc.node.foldMode = mode;
+  node.foldMode = mode;
   return true;
+}
+
+/** Folds nodes at `level` and deeper for display only, as the `initialExpandLevel` option asks. */
+export function applyFoldLevel(node: MindMapNode, level: number): void {
+  if (level <= 0 && node.children.length > 0 && node.foldMode === "none") {
+    node.foldMode = "level";
+  }
+  for (const child of node.children) applyFoldLevel(child, level - 1);
+}
+
+/**
+ * Carries node ids (and display-only folds) over to a re-parsed tree, matching
+ * children by text, so selection, folds and open editors keep their node.
+ */
+export function reuseNodeIds(prev: MindMapNode, next: MindMapNode): void {
+  if (prev.text === next.text && prev.kind === next.kind) {
+    next.id = prev.id;
+    if (prev.foldMode === "level" && next.foldMode === "none") {
+      next.foldMode = "level";
+    }
+  }
+  const prevByText = new Map<string, MindMapNode[]>();
+  for (const child of prev.children) {
+    const same = prevByText.get(child.text);
+    if (same) same.push(child);
+    else prevByText.set(child.text, [child]);
+  }
+  for (const list of prevByText.values()) list.reverse();
+  for (const child of next.children) {
+    const match = prevByText.get(child.text)?.pop();
+    if (match) reuseNodeIds(match, child);
+  }
 }
 
 export function foldAllNodes(doc: MindMapDoc): boolean {
@@ -390,10 +390,10 @@ export function syncFoldIdsToDoc(
       const isFolded = foldedIds.has(node.id);
       if (isFolded) {
         if (!ancestorFoldAll && node.foldMode === "none") {
-          if (setNodeFold(doc, node.id, "fold")) changed = true;
+          if (setNodeFold(node, "fold")) changed = true;
         }
       } else if (node.foldMode !== "none") {
-        if (setNodeFold(doc, node.id, "none")) changed = true;
+        if (setNodeFold(node, "none")) changed = true;
       }
     }
     const nextAncestorFoldAll = ancestorFoldAll || node.foldMode === "foldAll";
@@ -408,7 +408,7 @@ export function syncFoldIdsToDoc(
 export type MarkmapFrontmatterKey = "theme" | "layout" | "colorScheme";
 
 /** Splits top-level comma-separated YAML flow entries, ignoring commas inside brackets or quotes. */
-export function splitYamlFlowEntries(inner: string): string[] {
+function splitYamlFlowEntries(inner: string): string[] {
   const parts: string[] = [];
   let start = 0;
   let depth = 0;
@@ -464,22 +464,18 @@ export function setFrontmatterMarkmapOption(
   }
 
   const markmapLine = lines[markmapIdx]!;
-  const afterColon = markmapLine.replace(/^markmap\s*:/, "").trim();
+  const afterColon = markmapLine.replace(/^markmap\s*:\s*(#.*)?/, "").trim();
 
   // Handle inline/scalar forms: `markmap: {}`, `markmap: true`, `markmap: { theme: cards }`
   if (afterColon.length > 0) {
     const entries: Array<[string, string]> = [];
-    if (afterColon.startsWith("{") && afterColon.endsWith("}")) {
-      const inner = afterColon.slice(1, -1).trim();
-      if (inner.length > 0) {
-        for (const part of splitYamlFlowEntries(inner)) {
-          const sep = part.indexOf(":");
-          if (sep === -1) continue;
-          const k = part.slice(0, sep).trim();
-          const v = part.slice(sep + 1).trim();
-          if (k) entries.push([k, v]);
-        }
-      }
+    const flow = afterColon.match(/^\{(.*)\}\s*(#.*)?$/);
+    for (const part of splitYamlFlowEntries(flow?.[1] ?? "")) {
+      const sep = part.indexOf(":");
+      if (sep === -1) continue;
+      const k = part.slice(0, sep).trim();
+      const v = part.slice(sep + 1).trim();
+      if (k) entries.push([k, v]);
     }
     const existingIdx = entries.findIndex(([k]) => k === key);
     if (existingIdx >= 0) {

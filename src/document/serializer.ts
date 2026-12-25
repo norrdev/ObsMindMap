@@ -1,5 +1,7 @@
+import { openingFence } from "./parser.ts";
 import {
   createNode,
+  measureIndent,
   type FoldMode,
   type MindMapDoc,
   type MindMapNode,
@@ -17,48 +19,46 @@ function formatCheckbox(node: MindMapNode): string {
   return "";
 }
 
-function serializeNode(
-  node: MindMapNode,
-  listDepth: number,
-  out: string[],
-): void {
-  if (node.kind === "heading") {
-    const level = Math.min(6, Math.max(1, node.headingLevel || 1));
-    out.push(`${"#".repeat(level)} ${node.text}`);
-    const foldComment = formatFoldComment(node.foldMode);
-    if (foldComment) {
-      out.push(foldComment);
-    }
-    for (const extra of node.extraLines) {
-      out.push(extra);
-    }
-    for (const child of node.children) {
-      serializeNode(child, 0, out);
-    }
+/** Moves a line's indent along with its node, from the column it was read at to the new one. */
+function reindent(line: string, from: number, to: number): string {
+  if (from === to || line.trim() === "") return line;
+  const indent = " ".repeat(measureIndent(line) - from + to);
+  return line.replace(/^[ \t]*/, indent);
+}
+
+function serializeNode(node: MindMapNode, indent: number, out: string[]): void {
+  if (node.kind === "root") {
+    for (const child of node.children) serializeNode(child, 0, out);
     return;
   }
 
-  if (node.kind === "list") {
-    const indent = "  ".repeat(listDepth);
-    const marker = node.listMarker || "-";
-    out.push(`${indent}${marker} ${formatCheckbox(node)}${node.text}`);
-    const foldComment = formatFoldComment(node.foldMode);
-    if (foldComment) {
-      out.push(`${indent}  ${foldComment}`);
-    }
-    for (const extra of node.extraLines) {
-      out.push(extra);
-    }
-    for (const child of node.children) {
-      serializeNode(child, listDepth + 1, out);
-    }
-    return;
+  const isList = node.kind === "list";
+  const marker = isList
+    ? node.listMarker || "-"
+    : "#".repeat(Math.min(6, Math.max(1, node.headingLevel || 1)));
+  const contentIndent = isList ? indent + marker.length + 1 : 0;
+  const extraLines = node.extraLines.map((line, i) =>
+    i < node.ownedLines
+      ? reindent(line, node.contentIndent, contentIndent)
+      : line,
+  );
+  const foldComment = formatFoldComment(node.foldMode);
+
+  let text = formatCheckbox(node) + node.text;
+  if (
+    isList &&
+    text === "" &&
+    !foldComment &&
+    node.ownedLines > 0 &&
+    openingFence(extraLines[0]!)
+  ) {
+    text = extraLines.shift()!.trimStart();
   }
 
-  // Virtual root: emit children directly
-  for (const child of node.children) {
-    serializeNode(child, 0, out);
-  }
+  out.push(`${" ".repeat(indent)}${marker} ${text}`);
+  if (foldComment) out.push(" ".repeat(contentIndent) + foldComment);
+  out.push(...extraLines);
+  for (const child of node.children) serializeNode(child, contentIndent, out);
 }
 
 export function serializeMarkdown(doc: MindMapDoc): string {
@@ -69,13 +69,7 @@ export function serializeMarkdown(doc: MindMapDoc): string {
     lines.push("");
   }
 
-  if (doc.isVirtualRoot) {
-    for (const child of doc.root.children) {
-      serializeNode(child, 0, lines);
-    }
-  } else {
-    serializeNode(doc.root, 0, lines);
-  }
+  serializeNode(doc.root, 0, lines);
 
   return lines.join("\n") + "\n";
 }
@@ -83,7 +77,7 @@ export function serializeMarkdown(doc: MindMapDoc): string {
 export function serializeSubtree(node: MindMapNode): string {
   const lines: string[] = [];
   serializeNode(node, 0, lines);
-  return lines.join("\n");
+  return lines.join("\n").trimEnd();
 }
 
 export function createNewMindMapMarkdown(title: string): string {

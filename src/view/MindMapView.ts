@@ -2,6 +2,7 @@ import { Notice, Platform, TextFileView, WorkspaceLeaf } from "obsidian";
 import {
   addChildNode,
   addSiblingNode,
+  applyFoldLevel,
   deleteNode,
   exportNodeToClipboard,
   findNodeLocation,
@@ -9,6 +10,7 @@ import {
   moveNode,
   pasteMarkdownUnderNode,
   removeCheckbox,
+  reuseNodeIds,
   setFrontmatterMarkmapOption,
   syncFoldIdsToDoc,
   toggleCheckboxState,
@@ -22,6 +24,7 @@ import type { MindMapDoc } from "../document/types.ts";
 import { getNodePath, HistoryStack, resolveNodeByPath } from "./history.ts";
 import { InteractionController } from "./interactions.ts";
 import {
+  compileDocToMarkmap,
   MarkmapRenderer,
   type MarkmapLayoutName,
   type MarkmapThemeName,
@@ -154,6 +157,11 @@ export class MindMapView extends TextFileView {
         onEditText: (nodeId, newText) => {
           if (updateNodeText(this.doc, nodeId, newText)) {
             void this.commitMutation(nodeId);
+          } else {
+            new Notice(
+              `This node was changed or removed elsewhere. Your text was not saved:\n${newText}`,
+              0,
+            );
           }
         },
         onDelete: (nodeId) => {
@@ -244,10 +252,18 @@ export class MindMapView extends TextFileView {
 
     this.data = data;
     this.lastSavedMarkdown = data;
+    const prevRoot = this.doc.root;
     this.doc = parseMarkdown(data, this.file?.basename ?? "MindMap");
+    if (clear) {
+      const { foldLevel } = compileDocToMarkmap(this.doc).options;
+      if (foldLevel != null) applyFoldLevel(this.doc.root, foldLevel);
+    } else {
+      reuseNodeIds(prevRoot, this.doc.root);
+    }
 
-    const nextSelected = resolveNodeByPath(this.doc.root, prevPath);
-    this.selectedId = nextSelected.id;
+    if (!this.selectedId || !findNodeLocation(this.doc.root, this.selectedId)) {
+      this.selectedId = resolveNodeByPath(this.doc.root, prevPath).id;
+    }
 
     if (clear) {
       this.history.reset(
@@ -345,7 +361,9 @@ export class MindMapView extends TextFileView {
     selectedPath: number[],
   ): Promise<void> {
     this.interactions?.cancelInlineEdit();
+    const prevRoot = this.doc.root;
     this.doc = parseMarkdown(markdown, this.file?.basename ?? "MindMap");
+    reuseNodeIds(prevRoot, this.doc.root);
     this.data = markdown;
     this.lastSavedMarkdown = markdown;
     this.selectedId = resolveNodeByPath(this.doc.root, selectedPath).id;

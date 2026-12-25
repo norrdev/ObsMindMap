@@ -119,4 +119,22 @@ describe("Markmap v1 renderer compilation & WikiLinks", () => {
     );
     expect(block).toEqual({ color: ["#111", "#222"], layout: "org-chart" });
   });
+
+  test("ignores YAML comments and survives invalid YAML", () => {
+    const commented = compileDocToMarkmap(
+      parseMarkdown(
+        "---\nmarkmap:\n  theme: cards # classic | cards\n  layout: org-chart # tree\n---\n\n# Root\n",
+      ),
+    );
+    expect(commented.themeName).toBe("cards");
+    expect(commented.layoutName).toBe("org-chart");
+    expect(parseMarkmapFrontmatter("---\nmarkmap: [\n---")).toEqual({});
+    expect(parseMarkmapFrontmatter("---\nmarkmap: true\n---")).toEqual({});
+  });
+
+  test("shows a note only for extra lines with text", () => {
+    const doc = parseMarkdown("# Root\n\n- a\n\n- b\n\n  Details\n");
+    const { root } = compileDocToMarkmap(doc);
+    expect(root.children.map((c) => c.notes.length)).toEqual([0, 1]);
+  });
 });

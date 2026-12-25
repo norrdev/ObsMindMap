@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { parseMarkdown } from "../document/parser.ts";
 import {
   computeDropPosition,
-  getMobileNodeActions,
   isLongPressMoveExceeded,
   LONG_PRESS_MOVE_THRESHOLD_PX,
   resolveKeyboardIntent,
@@ -36,15 +35,6 @@ describe("shouldStartNodeDrag", () => {
     expect(isLongPressMoveExceeded(0, LONG_PRESS_MOVE_THRESHOLD_PX + 1)).toBe(
       true,
     );
-  });
-  test("omits add-sibling on root and includes all quick actions on non-root nodes", () => {
-    expect(getMobileNodeActions(true)).toEqual(["add-child", "edit", "menu"]);
-    expect(getMobileNodeActions(false)).toEqual([
-      "add-child",
-      "add-sibling",
-      "edit",
-      "menu",
-    ]);
   });
 });
 

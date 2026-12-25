@@ -1,5 +1,6 @@
 import {
   createNode,
+  measureIndent,
   type CheckboxState,
   type FoldMode,
   type MindMapDoc,
@@ -13,21 +14,35 @@ const INLINE_FOLD_ALL_RE =
   /\s*<!--\s*(?:markmap:\s*foldAll|fold\s+(?:all|recursively))\s*-->\s*$/i;
 const INLINE_FOLD_RE = /\s*<!--\s*(?:markmap:\s*)?fold\s*-->\s*$/i;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
-const LIST_RE = /^([ \t]*)([-*+]|\d+\.)\s+(.*)$/;
+const LIST_RE = /^([ \t]*)([-*+]|\d+\.)(\s+)(.*)$/;
 const CHECKBOX_RE = /^\[([ xX])\]\s*(.*)$/;
-const FENCE_RE = /^\s*(```+|~~~+)/;
+// Backticks later on the line mean inline code, not a block
+const FENCE_RE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
 
 interface StackEntry {
   node: MindMapNode;
   indent: number;
 }
 
-function measureIndent(raw: string): number {
-  let width = 0;
-  for (const ch of raw) {
-    width += ch === "\t" ? 2 : 1;
+/** The backticks or tildes that open a fenced code block on this line, if any. */
+export function openingFence(line: string): string | null {
+  return line.match(FENCE_RE)?.[1] ?? null;
+}
+
+function closesFence(line: string, fence: string): boolean {
+  const text = line.trim();
+  return text.length >= fence.length && text === fence[0]!.repeat(text.length);
+}
+
+function pushExtraLine(node: MindMapNode, line: string): void {
+  const allOwned = node.ownedLines === node.extraLines.length;
+  node.extraLines.push(line);
+  if (
+    allOwned &&
+    (line.trim() === "" || measureIndent(line) >= node.contentIndent)
+  ) {
+    node.ownedLines++;
   }
-  return width;
 }
 
 function extractFrontmatter(markdown: string): {
@@ -93,6 +108,7 @@ export function parseMarkdown(
 ): MindMapDoc {
   const { frontmatter, body } = extractFrontmatter(markdown);
   const lines = body.split("\n");
+  if (lines.at(-1) === "") lines.pop();
 
   const virtualRoot = createNode({
     kind: "root",
@@ -101,34 +117,37 @@ export function parseMarkdown(
 
   const stack: StackEntry[] = [{ node: virtualRoot, indent: -1 }];
   let lastNode: MindMapNode | null = null;
-  let inFence: string | null = null;
+  let fence: string | null = null;
+  /** Indent of the bullet whose own line opened the fence; the block ends with that item */
+  let fenceItemIndent = -1;
 
   for (const line of lines) {
-    const fenceMatch = line.match(FENCE_RE);
-    if (fenceMatch) {
-      const marker = fenceMatch[1] ?? "```";
-      if (inFence === null) {
-        inFence = marker[0] ?? "`";
-      } else if (marker[0] === inFence) {
-        inFence = null;
+    if (fence !== null && lastNode) {
+      const closes = closesFence(line, fence);
+      if (
+        closes ||
+        line.trim() === "" ||
+        measureIndent(line) > fenceItemIndent
+      ) {
+        pushExtraLine(lastNode, line);
+        if (closes) fence = null;
+        continue;
       }
-      if (!lastNode) {
-        const node = createNode({ kind: "list", listMarker: "-", text: "" });
-        virtualRoot.children.push(node);
-        lastNode = node;
-      }
-      lastNode.extraLines.push(line);
-      continue;
     }
 
-    if (inFence !== null) {
-      if (lastNode) {
-        lastNode.extraLines.push(line);
+    fence = openingFence(line);
+    if (fence !== null) {
+      fenceItemIndent = -1;
+      if (!lastNode) {
+        lastNode = createNode({ kind: "list", text: "", contentIndent: 2 });
+        virtualRoot.children.push(lastNode);
       }
+      pushExtraLine(lastNode, line);
       continue;
     }
 
     if (line.trim() === "") {
+      if (lastNode) pushExtraLine(lastNode, line);
       continue;
     }
 
@@ -180,8 +199,17 @@ export function parseMarkdown(
     if (listMatch) {
       const indent = measureIndent(listMatch[1] ?? "");
       const marker = listMatch[2] ?? "-";
+      const content = listMatch[4] ?? "";
+      const markerEnd = indent + marker.length;
+      const contentIndent =
+        content === ""
+          ? markerEnd + 1
+          : measureIndent(" ".repeat(markerEnd) + listMatch[3]);
+      // Code opened on the bullet line is kept as an extra line, like any other code block
+      fence = openingFence(content);
+      fenceItemIndent = indent;
       const { text, checkbox, foldMode } = parseCheckboxAndFold(
-        listMatch[3] ?? "",
+        fence === null ? content : "",
       );
 
       while (stack.length > 1) {
@@ -199,7 +227,11 @@ export function parseMarkdown(
         text,
         checkbox,
         foldMode,
+        contentIndent,
       });
+      if (fence !== null) {
+        pushExtraLine(node, " ".repeat(contentIndent) + content);
+      }
       stack[stack.length - 1]!.node.children.push(node);
       stack.push({ node, indent });
       lastNode = node;
@@ -208,7 +240,7 @@ export function parseMarkdown(
 
     // Continuation line for the previous node, or a standalone paragraph if none
     if (lastNode) {
-      lastNode.extraLines.push(line);
+      pushExtraLine(lastNode, line);
     } else {
       const node = createNode({
         kind: "list",

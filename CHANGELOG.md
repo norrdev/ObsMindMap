@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-25
+
+### Fixed
+
+- **Notes Keep Their Formatting** (`src/document/parser.ts`, `src/document/serializer.ts`, `src/document/types.ts`): Editing a map no longer removes blank lines, and bullets nested under numbered items keep their parent. Code blocks and text now move with their item and are re-indented to match.
+- **Code Blocks No Longer Swallow the Rest of the Note** (`src/document/parser.ts`): Code opened on a bullet line, inline triple backticks, and fences inside longer fences are read correctly. Before, deleting such a node could delete everything after it.
+- **Saved Structure Matches the Map** (`src/document/ops.ts`): In notes with several top-level headings, or headings that skip levels, added and moved nodes no longer jump to another branch when the note is reopened.
+- **New Nodes Open for Typing** (`src/view/renderer.ts`): Adding a node on desktop opens the inline editor again.
+- **Typing During a Sync** (`src/view/MindMapView.ts`, `src/document/ops.ts`): Text being typed is saved to the right node when the file changes elsewhere. If that node is gone, the text is shown in a notice.
+- **`initialExpandLevel` Stays in Effect** (`src/view/MindMapView.ts`, `src/document/ops.ts`): Editing a node no longer unfolds the whole map, and opening one branch no longer writes fold comments for all the others.
+- **Selection Highlight** (`src/view/renderer.ts`, `styles.css`): The selected node stays highlighted after undo, folding and unfolding.
+- **Frontmatter Comments** (`src/view/renderer.ts`, `src/document/ops.ts`): `markmap` options followed by a YAML comment are no longer ignored, and changing the theme or layout no longer writes a duplicate key.
+- **Dragging in Pop-out Windows** (`src/view/interactions.ts`): Nodes can be dragged when the map is open in its own window.
+- **Faster Fold Saving** (`src/document/ops.ts`): Saving many folds at once no longer searches the whole tree for each node.
+
+### Changed
+
+- **View Tests & Pinned Dependencies** (`src/view/MindMapView.test.ts`, `src/test-setup.ts`, `bunfig.toml`, `package.json`): Added tests that run the real view in `happy-dom`, and replaced `latest` with version ranges.
+
+### Removed
+
+- Unused helpers and leftover styles from the old Markmap version (`src/view/interaction-logic.ts`, `src/view/renderer.ts`, `styles.css`).
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

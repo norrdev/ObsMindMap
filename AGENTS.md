@@ -106,4 +106,4 @@ For more information, read the Bun API docs in `node_modules/bun-types/docs/**.m
 
 ## Changelog
 
-After every change, follow `.agents/skills/changelog/SKILL.md`: bump the PATCH or MINOR version in `pubspec.yaml`, add the dated entry in `CHANGELOG.md`, and notify the user.
+After every change, follow `.agents/skills/changelog/SKILL.md`: bump the PATCH or MINOR version in `package.json` and `manifest.json`, add the dated entry in `CHANGELOG.md`, and notify the user.

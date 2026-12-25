@@ -29,14 +29,6 @@ export function isLongPressMoveExceeded(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) > LONG_PRESS_MOVE_THRESHOLD_PX;
 }
 
-export type MobileNodeAction = "add-child" | "add-sibling" | "edit" | "menu";
-
-export function getMobileNodeActions(isRoot: boolean): MobileNodeAction[] {
-  return isRoot
-    ? ["add-child", "edit", "menu"]
-    : ["add-child", "add-sibling", "edit", "menu"];
-}
-
 export function shouldStartNodeDrag(
   pointerType: string,
   button: number,

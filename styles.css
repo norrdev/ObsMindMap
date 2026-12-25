@@ -18,27 +18,13 @@
   display: block;
   user-select: none;
   touch-action: none;
-}
-
-.obsmindmap-svg g[data-node-id].is-selected {
-  filter: drop-shadow(0 0 2px var(--interactive-accent))
+  /* Applied to the selected node by MarkmapRenderer.setSelectedNode */
+  --obsmindmap-selection: drop-shadow(0 0 2px var(--interactive-accent))
     drop-shadow(0 0 1px var(--interactive-accent));
 }
 
 .obsmindmap-svg g[data-node-id].is-drag-source {
   opacity: 0.45;
-}
-
-.obsmindmap-svg .internal-link {
-  color: var(--link-color);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.obsmindmap-svg input[type="checkbox"] {
-  cursor: pointer;
-  margin-right: 4px;
-  vertical-align: middle;
 }
 
 .obsmindmap-inline-editor {

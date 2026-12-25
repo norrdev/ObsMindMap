@@ -11,7 +11,7 @@ import {
   type HitTarget,
   type ViewOptions,
 } from "@markmap/view";
-import { splitYamlFlowEntries } from "../document/ops.ts";
+import { parseYaml } from "obsidian";
 import type { MindMapDoc, MindMapNode } from "../document/types.ts";
 
 export type MarkmapThemeName = "classic" | "cards" | "minimal";
@@ -28,94 +28,22 @@ const VALID_LAYOUTS = new Set<MarkmapLayoutName>([
 ]);
 const VALID_SCHEMES = new Set<MarkmapColorScheme>(["auto", "light", "dark"]);
 
-function parseYamlScalar(raw: string): unknown {
-  const s = raw.trim();
-  if (s === "true") return true;
-  if (s === "false") return false;
-  if (s === "null" || s === "~") return null;
-  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
-  if (
-    (s.startsWith('"') && s.endsWith('"')) ||
-    (s.startsWith("'") && s.endsWith("'"))
-  ) {
-    return s.slice(1, -1);
-  }
-  if (s.startsWith("[") && s.endsWith("]")) {
-    const inner = s.slice(1, -1).trim();
-    if (!inner) return [];
-    return splitYamlFlowEntries(inner).map((item) => parseYamlScalar(item));
-  }
-  return s;
-}
-
-/**
- * Extracts the `markmap:` mapping from YAML frontmatter without needing a full YAML library.
- */
+/** Reads the `markmap:` mapping from a note's YAML frontmatter. */
 export function parseMarkmapFrontmatter(
   frontmatter: string | null,
 ): Record<string, unknown> {
   if (!frontmatter) return {};
-  const lines = frontmatter.split("\n");
-  if (lines.length < 2) return {};
-  const closeIdx = lines.length - 1;
-  const markmapIdx = lines.findIndex(
-    (line, idx) => idx > 0 && idx < closeIdx && /^markmap\s*:/.test(line),
-  );
-  if (markmapIdx === -1) return {};
-
-  const out: Record<string, unknown> = {};
-  const afterColon = lines[markmapIdx]!.replace(/^markmap\s*:/, "").trim();
-
-  if (afterColon.startsWith("{") && afterColon.endsWith("}")) {
-    const inner = afterColon.slice(1, -1).trim();
-    if (inner) {
-      for (const part of splitYamlFlowEntries(inner)) {
-        const sep = part.indexOf(":");
-        if (sep === -1) continue;
-        const k = part.slice(0, sep).trim();
-        const v = part.slice(sep + 1).trim();
-        if (k) out[k] = parseYamlScalar(v);
-      }
-    }
-    return out;
+  try {
+    const markmap = parseYaml(
+      frontmatter.replace(/^---\n|\n---$/g, ""),
+    )?.markmap;
+    return typeof markmap === "object" && !Array.isArray(markmap)
+      ? (markmap ?? {})
+      : {};
+  } catch {
+    // Invalid YAML: draw the map with default options
+    return {};
   }
-
-  if (afterColon.length > 0) {
-    return out;
-  }
-
-  let i = markmapIdx + 1;
-  let currentListKey: string | null = null;
-  while (i < closeIdx) {
-    const line = lines[i]!;
-    i++;
-    if (line.trim() === "" || line.trim().startsWith("#")) continue;
-    if (!/^\s+/.test(line)) break;
-
-    const listItem = line.match(/^\s+-\s+(.*)$/);
-    if (listItem && currentListKey) {
-      const arr = Array.isArray(out[currentListKey])
-        ? (out[currentListKey] as unknown[])
-        : [];
-      arr.push(parseYamlScalar(listItem[1]!));
-      out[currentListKey] = arr;
-      continue;
-    }
-
-    const kv = line.match(/^\s+([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
-    if (!kv) continue;
-    const key = kv[1]!;
-    const rawVal = kv[2]!.trim();
-    if (rawVal === "") {
-      currentListKey = key;
-      out[key] = [];
-    } else {
-      currentListKey = null;
-      out[key] = parseYamlScalar(rawVal);
-    }
-  }
-
-  return out;
 }
 
 /**
@@ -297,7 +225,7 @@ export function compileDocToMarkmap(
     else if (node.checkbox === "unchecked") data.checked = false;
 
     const isFoldAll = node.foldMode === "foldAll";
-    const isFold = node.foldMode === "fold";
+    const isFold = node.foldMode === "fold" || node.foldMode === "level";
     if (isFold) data.fold = true;
     if (isFoldAll) data.foldAll = true;
 
@@ -305,15 +233,14 @@ export function compileDocToMarkmap(
       foldedIds.push(node.id);
     }
 
+    const extraText = node.extraLines.join("\n").trim();
     const notes =
-      node.extraLines.length > 0
+      extraText !== ""
         ? [
             {
               block: {
                 type: "paragraph" as const,
-                children: [
-                  { type: "text" as const, value: node.extraLines.join("\n") },
-                ],
+                children: [{ type: "text" as const, value: extraText }],
               },
               after: 0,
             },
@@ -323,7 +250,8 @@ export function compileDocToMarkmap(
     return {
       id: node.id,
       type: node.kind === "heading" ? "heading" : "listItem",
-      content: parseInlineMarkdown(node.text),
+      // A code block opened on the bullet line has no text of its own
+      content: parseInlineMarkdown(node.text || extraText.split("\n")[0]!),
       notes,
       data,
       children: node.children.map((child) =>
@@ -353,14 +281,18 @@ export class MarkmapRenderer {
   private svgEl: SVGSVGElement;
   private hasFitted = false;
   private suppressFoldEvent = false;
-  private currentTheme: MarkmapThemeName = "classic";
   private currentLayout: MarkmapLayoutName = "tree";
   private callbacks: RendererCallbacks;
   private clickHandler: (e: MouseEvent) => void;
   private unsubFold: () => void;
+  private selectionStyle = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "style",
+  );
 
   constructor(svgEl: SVGSVGElement, callbacks: RendererCallbacks) {
     this.svgEl = svgEl;
+    svgEl.appendChild(this.selectionStyle);
     this.callbacks = callbacks;
     this.mm = new Markmap(svgEl, {
       duration: 200,
@@ -402,19 +334,14 @@ export class MarkmapRenderer {
       typeof document !== "undefined" &&
       document.body.classList.contains("theme-dark");
     const compiled = compileDocToMarkmap(doc, isDark);
-    this.currentTheme = compiled.themeName;
     this.currentLayout = compiled.layoutName;
 
     this.suppressFoldEvent = true;
     try {
       this.mm.setTree(compiled.root, compiled.options);
-      const keepInitialExpandLevel =
-        compiled.options.foldLevel != null &&
-        compiled.foldedIds.length === 0 &&
-        (fitView || !this.hasFitted);
-      if (!keepInitialExpandLevel) {
-        this.mm.setFoldedIds(compiled.foldedIds, { animate: false });
-      }
+      this.mm.setFoldedIds(compiled.foldedIds, { animate: false });
+      // Draw now, not on the next frame: callers look up new nodes right after this
+      this.mm.render({ animate: false });
     } finally {
       this.suppressFoldEvent = false;
     }
@@ -425,10 +352,6 @@ export class MarkmapRenderer {
     }
 
     return compiled;
-  }
-
-  getThemeName(): MarkmapThemeName {
-    return this.currentTheme;
   }
 
   getLayoutName(): MarkmapLayoutName {
@@ -444,13 +367,10 @@ export class MarkmapRenderer {
   }
 
   setSelectedNode(nodeId: string | null): void {
-    const nodes = this.svgEl.querySelectorAll<SVGGElement>("g[data-node-id]");
-    nodes.forEach((g) => {
-      g.classList.toggle(
-        "is-selected",
-        nodeId !== null && g.dataset.nodeId === nodeId,
-      );
-    });
+    // A rule instead of a class, because Markmap replaces node elements when it redraws
+    this.selectionStyle.textContent = nodeId
+      ? `.obsmindmap-svg g[data-node-id="${nodeId}"] { filter: var(--obsmindmap-selection); }`
+      : "";
   }
 
   getNodeElement(nodeId: string): SVGGElement | null {
@@ -491,5 +411,6 @@ export class MarkmapRenderer {
     this.unsubFold();
     this.svgEl.removeEventListener("click", this.clickHandler, true);
     this.mm.destroy();
+    this.selectionStyle.remove();
   }
 }

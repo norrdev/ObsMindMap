@@ -7,7 +7,6 @@ import {
 import type { MindMapDoc } from "../document/types.ts";
 import {
   computeDropPosition,
-  getMobileNodeActions,
   isLongPressMoveExceeded,
   LONG_PRESS_MS,
   resolveKeyboardIntent,
@@ -71,6 +70,7 @@ export class InteractionController {
   private longPress: LongPressState | null = null;
   private longPressTriggered = false;
   private suppressClickUntil = 0;
+  private pointerDoc: Document | null = null;
   private ghostEl: HTMLDivElement | null = null;
   private dropIndicatorEl: HTMLDivElement;
 
@@ -100,9 +100,6 @@ export class InteractionController {
     this.svgEl.addEventListener("dblclick", this.handleSvgDblClick, true);
     this.svgEl.addEventListener("contextmenu", this.handleContextMenu);
     this.svgEl.addEventListener("pointerdown", this.handlePointerDown, true);
-    window.addEventListener("pointermove", this.handlePointerMove);
-    window.addEventListener("pointerup", this.handlePointerUp);
-    window.addEventListener("pointercancel", this.handlePointerCancel);
     this.container.addEventListener("keydown", this.handleKeyDown);
   }
 
@@ -305,12 +302,9 @@ export class InteractionController {
       return;
     }
 
-    const doc = this.cb.getDoc();
-    const actions = getMobileNodeActions(this.selectedNodeId === doc.root.id);
     if (this.mobileSiblingBtn) {
-      this.mobileSiblingBtn.style.display = actions.includes("add-sibling")
-        ? ""
-        : "none";
+      const isRoot = this.selectedNodeId === this.cb.getDoc().root.id;
+      this.mobileSiblingBtn.style.display = isRoot ? "none" : "";
     }
     this.mobileActionBar.style.display = "flex";
   }
@@ -532,6 +526,24 @@ export class InteractionController {
     }
   }
 
+  /** Follows the pointer in the window that shows the map, which may be a pop-out. */
+  private trackPointer(): void {
+    this.stopTrackingPointer();
+    const doc = this.svgEl.ownerDocument;
+    doc.addEventListener("pointermove", this.handlePointerMove);
+    doc.addEventListener("pointerup", this.handlePointerUp);
+    doc.addEventListener("pointercancel", this.handlePointerCancel);
+    this.pointerDoc = doc;
+  }
+
+  private stopTrackingPointer(): void {
+    const doc = this.pointerDoc;
+    doc?.removeEventListener("pointermove", this.handlePointerMove);
+    doc?.removeEventListener("pointerup", this.handlePointerUp);
+    doc?.removeEventListener("pointercancel", this.handlePointerCancel);
+    this.pointerDoc = null;
+  }
+
   private handlePointerDown = (e: PointerEvent): void => {
     if (!e.isPrimary) {
       this.cancelLongPress();
@@ -544,6 +556,7 @@ export class InteractionController {
       const nodeId = this.getNodeIdFromEvent(e);
       if (!nodeId) return;
       this.cancelLongPress();
+      this.trackPointer();
       const pos = { x: e.clientX, y: e.clientY };
       this.longPress = {
         pointerId: e.pointerId,
@@ -561,11 +574,7 @@ export class InteractionController {
     }
 
     if (
-      !shouldStartNodeDrag(
-        e.pointerType,
-        e.button,
-        this.editingNodeId !== null,
-      )
+      !shouldStartNodeDrag(e.pointerType, e.button, this.editingNodeId !== null)
     ) {
       return;
     }
@@ -582,6 +591,7 @@ export class InteractionController {
     // Prevent D3 zoom/pan from stealing pointer drag on draggable nodes
     e.stopPropagation();
 
+    this.trackPointer();
     this.drag = {
       sourceId: nodeId,
       startX: e.clientX,
@@ -668,6 +678,7 @@ export class InteractionController {
   };
 
   private handlePointerUp = (): void => {
+    this.stopTrackingPointer();
     this.endTouchGesture();
     if (!this.drag) return;
     const { active, sourceId, targetId, position } = this.drag;
@@ -680,6 +691,7 @@ export class InteractionController {
   };
 
   private handlePointerCancel = (): void => {
+    this.stopTrackingPointer();
     this.endTouchGesture();
     if (!this.drag) return;
     this.endDragVisuals();
@@ -776,9 +788,7 @@ export class InteractionController {
     this.svgEl.removeEventListener("dblclick", this.handleSvgDblClick, true);
     this.svgEl.removeEventListener("contextmenu", this.handleContextMenu);
     this.svgEl.removeEventListener("pointerdown", this.handlePointerDown, true);
-    window.removeEventListener("pointermove", this.handlePointerMove);
-    window.removeEventListener("pointerup", this.handlePointerUp);
-    window.removeEventListener("pointercancel", this.handlePointerCancel);
+    this.stopTrackingPointer();
     this.container.removeEventListener("keydown", this.handleKeyDown);
   }
 }
