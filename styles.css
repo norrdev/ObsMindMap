@@ -257,3 +257,10 @@
   font-size: 13px;
   flex-shrink: 0;
 }
+
+/* Obsidian subtracts the keyboard from 100vh, but Android may have shrunk the
+   window already, which left a sliver of the map. The editor is pinned to the
+   top, so the full height is safe either way. */
+body.is-mobile .app-container:has(.obsmindmap-container:focus-within) {
+  max-height: 100vh;
+}

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-27
+
+### Fixed
+
+- **Editing With the Keyboard Open on Android** (`styles.css`): The map and the text field no longer collapse to a thin strip when the on-screen keyboard appears. The keyboard height was subtracted twice, once by Android and once by Obsidian.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
