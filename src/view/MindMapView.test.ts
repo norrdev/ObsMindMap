@@ -13,6 +13,7 @@ const fakes: Record<string, unknown> = {
   document: win.document,
   CSS: win.CSS,
   ResizeObserver: win.ResizeObserver,
+  SVGElement: win.SVGElement,
   requestAnimationFrame: (fn: (t: number) => void) =>
     setTimeout(() => fn(performance.now()), 0),
   cancelAnimationFrame: clearTimeout,
@@ -51,6 +52,7 @@ interface ViewInternals {
     mm: { foldedIds: ReadonlySet<string>; toggle(id: string): void };
     getNodeScreenRect(id: string): { x: number; y: number } | undefined;
     hitAtClient(x: number, y: number): unknown;
+    zoomIn(): void;
   };
   toolbar: { el: HTMLElement };
   interactions: {
@@ -247,6 +249,17 @@ describe("relationships", () => {
     ui.applyUndo();
     await settle();
     expect(drawn(ui)).toHaveLength(1);
+  });
+
+  test("arrows are drawn behind the topics and move with them", async () => {
+    const { ui } = await openView("# R\n- [a](#^bb)\n- b ^bb\n");
+    const layer = drawn(ui)[0]!.parentElement!;
+    const map = ui.contentEl.querySelector("g[data-node-id]")!.parentElement!;
+    expect(layer.nextElementSibling).toBe(map);
+    ui.renderer.zoomIn();
+    await settle();
+    expect(map.getAttribute("transform")).toContain("scale(");
+    expect(layer.getAttribute("transform")).toBe(map.getAttribute("transform"));
   });
 
   test("Escape cancels picking", async () => {

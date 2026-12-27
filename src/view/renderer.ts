@@ -285,7 +285,7 @@ export function compileDocToMarkmap(
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** Markmap's SVG drawing with a layer for arrows on top, redrawn on every frame. */
+/** Markmap's SVG drawing with a layer for arrows behind it, redrawn on every frame. */
 class RelationBackend extends SvgDomBackend {
   readonly layer: SVGGElement;
   onDraw: () => void = () => {};
@@ -294,12 +294,23 @@ class RelationBackend extends SvgDomBackend {
     super(svg);
     this.layer = document.createElementNS(SVG_NS, "g");
     this.layer.classList.add("obsmindmap-relations");
-    this.root.appendChild(this.layer);
+    // Beside the root, not in it: Markmap reorders the root's children on every draw
+    this.root.before(this.layer);
+  }
+
+  override setTransform(transform: Parameters<SvgDomBackend["setTransform"]>[0]): void {
+    super.setTransform(transform);
+    this.layer.setAttribute("transform", this.root.getAttribute("transform")!);
   }
 
   override draw(primitives: Primitive[]): void {
     super.draw(primitives);
     this.onDraw();
+  }
+
+  override destroy(): void {
+    super.destroy();
+    this.layer.remove();
   }
 }
 

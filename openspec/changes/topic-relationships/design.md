@@ -26,7 +26,7 @@ Draw an arrow from any topic to any other, as in Xmind, to show connections the 
 ## Behaviour
 
 - **Create:** "Add relationship" in the topic menu (right-click, long-press or "..."), then click the target. A dashed line follows the mouse. Esc or a click on empty space cancels. No arrow to itself, no duplicates.
-- **Look:** dashed blue curve with an arrowhead, bowed clear of both topics (upwards, or downwards in the lower half of the map; around the right side when one topic is above the other), in every layout and in light and dark mode. It follows zoom, pan and folding.
+- **Look:** dashed blue curve with an arrowhead, bowed clear of both topics (upwards, or downwards in the lower half of the map; around the right side when one topic is above the other), in every layout and in light and dark mode. It is drawn behind the topics and branches. It follows zoom, pan and folding.
 - **On the map:** the name shows as plain text, so clicking it selects the topic. Anchors and `→` links are not shown. The inline editor shows only the name; links and anchor survive the edit.
 - **Remove:** click the arrow, then Delete; on mobile, a "Remove" button. The name is unwrapped. The anchor stays, since other notes may link to it.
 - **Fold:** an arrow is hidden while either end is folded away.
