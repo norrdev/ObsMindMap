@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import type { WorkspaceLeaf } from "obsidian";
+import { Platform, type WorkspaceLeaf } from "obsidian";
 import type { MindMapDoc, MindMapNode } from "../document/types.ts";
 import { notices } from "../test-setup.ts";
 import type { InteractionCallbacks } from "./interactions.ts";
@@ -57,6 +57,7 @@ interface ViewInternals {
     cb: InteractionCallbacks;
     drag: { active: boolean } | null;
     startInlineEdit(id: string): void;
+    startLink(id: string): void;
   };
 }
 
@@ -206,6 +207,123 @@ describe("initialExpandLevel", () => {
     button.click();
     await settle();
     expect(ui.renderer.mm.foldedIds.size).toBe(0);
+  });
+});
+
+describe("relationships", () => {
+  const drawn = (ui: ViewInternals) =>
+    ui.contentEl.querySelectorAll("g[data-relation]");
+  const fire = (target: Element, event: unknown) =>
+    target.dispatchEvent(event as Event);
+  const click = (target: Element) =>
+    fire(target, new win.MouseEvent("click", { bubbles: true }));
+  const press = (ui: ViewInternals, key: string) =>
+    fire(
+      ui.contentEl.querySelector(".obsmindmap-container")!,
+      new win.KeyboardEvent("keydown", { key }),
+    );
+
+  test("picking a target draws an arrow, Delete removes it, undo restores it", async () => {
+    const { ui } = await openView("# R\n- a\n- b ^bb\n");
+    const svg = ui.contentEl.querySelector(".obsmindmap-svg")!;
+    const a = findByText(ui.doc.root, "a").id;
+    const b = findByText(ui.doc.root, "b ^bb").id;
+
+    ui.interactions.startLink(a);
+    ui.renderer.hitAtClient = () => ({ kind: "node", nodeId: b });
+    click(svg);
+    await settle();
+    expect(ui.data).toBe("# R\n- [a](#^bb)\n- b ^bb\n");
+    expect(drawn(ui)).toHaveLength(1);
+
+    ui.renderer.hitAtClient = () => undefined;
+    click(drawn(ui)[0]!.firstElementChild!);
+    expect(drawn(ui)[0]!.classList.contains("is-selected")).toBe(true);
+    press(ui, "Delete");
+    await settle();
+    expect(ui.data).toBe("# R\n- a\n- b ^bb\n");
+    expect(drawn(ui)).toHaveLength(0);
+
+    ui.applyUndo();
+    await settle();
+    expect(drawn(ui)).toHaveLength(1);
+  });
+
+  test("Escape cancels picking", async () => {
+    const markdown = "# R\n- a\n- b\n";
+    const { ui } = await openView(markdown);
+    ui.interactions.startLink(findByText(ui.doc.root, "a").id);
+    press(ui, "Escape");
+    const b = findByText(ui.doc.root, "b").id;
+    ui.renderer.hitAtClient = () => ({ kind: "node", nodeId: b });
+    click(ui.contentEl.querySelector(".obsmindmap-svg")!);
+    await settle();
+    expect(ui.data).toBe(markdown);
+    expect(ui.selectedId).toBe(b);
+  });
+
+  test("an arrow is hidden while its target is folded away", async () => {
+    const { ui } = await openView("# R\n- [a](#^cc)\n- b\n  - c ^cc\n");
+    const b = findByText(ui.doc.root, "b").id;
+    expect(drawn(ui)).toHaveLength(1);
+    ui.renderer.mm.toggle(b);
+    await settle();
+    expect(drawn(ui)).toHaveLength(0);
+    ui.renderer.mm.toggle(b);
+    await settle();
+    expect(drawn(ui)).toHaveLength(1);
+  });
+
+  test("folding clears the arrow selection, so Delete keeps the hidden arrow", async () => {
+    const markdown = "# R\n- [a](#^cc)\n- b\n  - c ^cc\n";
+    const { ui } = await openView(markdown);
+    const b = findByText(ui.doc.root, "b").id;
+    ui.renderer.hitAtClient = () => undefined;
+    click(drawn(ui)[0]!.firstElementChild!);
+    ui.renderer.hitAtClient = () => ({ kind: "toggle", nodeId: b });
+    click(ui.contentEl.querySelector(".obsmindmap-svg")!);
+    ui.renderer.mm.toggle(b);
+    await settle();
+    press(ui, "Delete");
+    await settle();
+    expect(ui.data).toContain("[a](#^cc)");
+  });
+
+  test("on mobile, a selected arrow shows only Remove, which removes it", async () => {
+    Platform.isMobile = true;
+    const { ui } = await openView("# R\n- [a](#^bb)\n- b ^bb\n").finally(
+      () => (Platform.isMobile = false),
+    );
+    const bar = ui.contentEl.querySelector<HTMLElement>(
+      ".obsmindmap-node-actions",
+    )!;
+    const shown = () =>
+      bar.style.display === "none"
+        ? []
+        : [...bar.querySelectorAll("button")]
+            .filter((b) => b.style.display !== "none")
+            .map((b) => b.textContent);
+    ui.selectNode(ui.doc.root.id);
+    expect(shown()).toEqual(["+ Child", "Edit", "..."]);
+    ui.selectNode(findByText(ui.doc.root, "b ^bb").id);
+    expect(shown()).toEqual(["+ Child", "+ Sibling", "Edit", "..."]);
+
+    ui.renderer.hitAtClient = () => undefined;
+    click(drawn(ui)[0]!.firstElementChild!);
+    expect(shown()).toEqual(["Remove"]);
+    click([...bar.querySelectorAll("button")].at(-1)!);
+    await settle();
+    expect(ui.data).toBe("# R\n- a\n- b ^bb\n");
+  });
+
+  test("the editor shows only the name and saving keeps the arrow", async () => {
+    const { ui } = await openView("# R\n- [a](#^bb)\n- b ^bb\n");
+    ui.interactions.startInlineEdit(findByText(ui.doc.root, "[a](#^bb)").id);
+    expect(editorOf(ui)!.value).toBe("a");
+    editorOf(ui)!.value = "new";
+    pressEnter(editorOf(ui)!);
+    await settle();
+    expect(ui.data).toBe("# R\n- [new](#^bb)\n- b ^bb\n");
   });
 });
 

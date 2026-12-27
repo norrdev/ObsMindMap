@@ -1,6 +1,7 @@
 import { Notice, Platform, TextFileView, WorkspaceLeaf } from "obsidian";
 import {
   addChildNode,
+  addRelation,
   addSiblingNode,
   applyFoldLevel,
   deleteNode,
@@ -10,12 +11,13 @@ import {
   moveNode,
   pasteMarkdownUnderNode,
   removeCheckbox,
+  removeRelation,
+  renameTopic,
   reuseNodeIds,
   setFrontmatterMarkmapOption,
   syncFoldIdsToDoc,
   toggleCheckboxState,
   unfoldAllNodes,
-  updateNodeText,
   type DropPosition,
 } from "../document/ops.ts";
 import { parseMarkdown } from "../document/parser.ts";
@@ -155,7 +157,7 @@ export class MindMapView extends TextFileView {
           if (created) void this.commitMutation(created.id, true);
         },
         onEditText: (nodeId, newText) => {
-          if (updateNodeText(this.doc, nodeId, newText)) {
+          if (renameTopic(this.doc, nodeId, newText)) {
             void this.commitMutation(nodeId);
           } else {
             new Notice(
@@ -170,6 +172,16 @@ export class MindMapView extends TextFileView {
         },
         onMove: (sourceId, targetId, position: DropPosition) => {
           if (moveNode(this.doc, sourceId, targetId, position)) {
+            void this.commitMutation(sourceId);
+          }
+        },
+        onAddRelation: (sourceId, targetId) => {
+          if (addRelation(this.doc, sourceId, targetId)) {
+            void this.commitMutation(sourceId);
+          }
+        },
+        onRemoveRelation: ({ sourceId, targetId }) => {
+          if (removeRelation(this.doc, sourceId, targetId)) {
             void this.commitMutation(sourceId);
           }
         },

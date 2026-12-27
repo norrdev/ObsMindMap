@@ -15,7 +15,8 @@ const INLINE_FOLD_ALL_RE =
 const INLINE_FOLD_RE = /\s*<!--\s*(?:markmap:\s*)?fold\s*-->\s*$/i;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const LIST_RE = /^([ \t]*)([-*+]|\d+\.)(\s+)(.*)$/;
-const CHECKBOX_RE = /^\[([ xX])\]\s*(.*)$/;
+// "[x](" starts a link, not a task
+const CHECKBOX_RE = /^\[([ xX])\](?!\()\s*(.*)$/;
 // Backticks later on the line mean inline code, not a block
 const FENCE_RE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
 

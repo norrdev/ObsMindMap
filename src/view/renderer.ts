@@ -1,18 +1,28 @@
-import type {
-  ContentPlugin,
-  Inline,
-  MarkmapNode as V1MarkmapNode,
-  Rect,
+import {
+  unionRects,
+  type ContentPlugin,
+  type Inline,
+  type MarkmapNode as V1MarkmapNode,
+  type Primitive,
+  type Rect,
 } from "@markmap/core";
 import { defaultContentPlugins } from "@markmap/render";
 import {
   Markmap,
   resolveViewOptions,
+  SvgDomBackend,
   type HitTarget,
   type ViewOptions,
 } from "@markmap/view";
 import { parseYaml } from "obsidian";
+import {
+  collectAnchors,
+  listRelations,
+  topicLabel,
+  type Relation,
+} from "../document/relations.ts";
 import type { MindMapDoc, MindMapNode } from "../document/types.ts";
+import { relationCurve } from "./relation-curve.ts";
 
 export type MarkmapThemeName = "classic" | "cards" | "minimal";
 export type MarkmapLayoutName = "tree" | "two-sided" | "org-chart";
@@ -215,6 +225,7 @@ export function compileDocToMarkmap(
   );
 
   const foldedIds: string[] = [];
+  const anchors = collectAnchors(doc.root);
 
   const convert = (
     node: MindMapNode,
@@ -251,7 +262,9 @@ export function compileDocToMarkmap(
       id: node.id,
       type: node.kind === "heading" ? "heading" : "listItem",
       // A code block opened on the bullet line has no text of its own
-      content: parseInlineMarkdown(node.text || extraText.split("\n")[0]!),
+      content: parseInlineMarkdown(
+        topicLabel(node, anchors) || extraText.split("\n")[0] || node.text,
+      ),
       notes,
       data,
       children: node.children.map((child) =>
@@ -270,6 +283,26 @@ export function compileDocToMarkmap(
   };
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Markmap's SVG drawing with a layer for arrows on top, redrawn on every frame. */
+class RelationBackend extends SvgDomBackend {
+  readonly layer: SVGGElement;
+  onDraw: () => void = () => {};
+
+  constructor(svg: SVGSVGElement) {
+    super(svg);
+    this.layer = document.createElementNS(SVG_NS, "g");
+    this.layer.classList.add("obsmindmap-relations");
+    this.root.appendChild(this.layer);
+  }
+
+  override draw(primitives: Primitive[]): void {
+    super.draw(primitives);
+    this.onDraw();
+  }
+}
+
 export interface RendererCallbacks {
   onWikiLinkClick: (target: string, newTab: boolean) => void;
   onCheckboxClick: (nodeId: string) => void;
@@ -279,6 +312,10 @@ export interface RendererCallbacks {
 export class MarkmapRenderer {
   private mm: Markmap;
   private svgEl: SVGSVGElement;
+  private backend: RelationBackend;
+  private relations: Relation[] = [];
+  private selectedRelation: Relation | null = null;
+  private previewEl: SVGLineElement | null = null;
   private hasFitted = false;
   private suppressFoldEvent = false;
   private currentLayout: MarkmapLayoutName = "tree";
@@ -294,9 +331,23 @@ export class MarkmapRenderer {
     this.svgEl = svgEl;
     svgEl.appendChild(this.selectionStyle);
     this.callbacks = callbacks;
-    this.mm = new Markmap(svgEl, {
+    this.backend = new RelationBackend(svgEl);
+    this.mm = new Markmap(this.backend, {
       duration: 200,
       plugins: CONTENT_PLUGINS,
+    });
+    this.backend.onDraw = () => this.drawRelations();
+    // Arcs reach outside the tree, so "Fit" has to know about them
+    this.mm.on("render", (result) => {
+      const peaks: Rect[] = [];
+      for (const { sourceId, targetId } of this.relations) {
+        const from = result.layout.byId.get(sourceId)?.rect;
+        const to = result.layout.byId.get(targetId)?.rect;
+        if (!from || !to) continue;
+        const { peak } = relationCurve(from, to, result.layout.bounds);
+        peaks.push({ x: peak.x - 8, y: peak.y - 8, width: 16, height: 16 });
+      }
+      result.bounds = unionRects([result.bounds, ...peaks]);
     });
 
     this.unsubFold = this.mm.on("fold", (foldedIds) => {
@@ -336,6 +387,7 @@ export class MarkmapRenderer {
     const compiled = compileDocToMarkmap(doc, isDark);
     this.currentLayout = compiled.layoutName;
 
+    this.relations = listRelations(doc);
     this.suppressFoldEvent = true;
     try {
       this.mm.setTree(compiled.root, compiled.options);
@@ -371,6 +423,94 @@ export class MarkmapRenderer {
     this.selectionStyle.textContent = nodeId
       ? `.obsmindmap-svg g[data-node-id="${nodeId}"] { filter: var(--obsmindmap-selection); }`
       : "";
+  }
+
+  /** Where a node is drawn right now, in the drawing's own coordinates. */
+  private getNodeLayoutRect(nodeId: string): Rect | undefined {
+    // A node on its way out of a folded branch no longer counts as shown
+    const rect = this.mm.result?.layout.byId.has(nodeId)
+      ? this.mm.screenRect(nodeId)
+      : undefined;
+    if (!rect) return undefined;
+    const [x, y] = this.mm.layoutPoint(rect.x, rect.y);
+    const { k } = this.mm.transform;
+    return { x, y, width: rect.width / k, height: rect.height / k };
+  }
+
+  private drawRelations(): void {
+    const map = this.mm.result?.layout.bounds;
+    if (!map) return;
+    const groups: SVGGElement[] = [];
+    this.relations.forEach((relation, index) => {
+      const from = this.getNodeLayoutRect(relation.sourceId);
+      const to = this.getNodeLayoutRect(relation.targetId);
+      if (!from || !to) return;
+      const { path, head } = relationCurve(from, to, map);
+
+      const group = document.createElementNS(SVG_NS, "g");
+      group.dataset.relation = String(index);
+      group.classList.add("obsmindmap-relation");
+      const { sourceId, targetId } = this.selectedRelation ?? {};
+      group.classList.toggle(
+        "is-selected",
+        relation.sourceId === sourceId && relation.targetId === targetId,
+      );
+      for (const name of ["hit", "line"]) {
+        const el = document.createElementNS(SVG_NS, "path");
+        el.setAttribute("class", `obsmindmap-relation-${name}`);
+        el.setAttribute("d", path);
+        group.appendChild(el);
+      }
+      const headEl = document.createElementNS(SVG_NS, "polygon");
+      headEl.setAttribute("class", "obsmindmap-relation-head");
+      headEl.setAttribute("points", head);
+      group.appendChild(headEl);
+      groups.push(group);
+    });
+    this.backend.layer.replaceChildren(...groups);
+  }
+
+  getRelationFromTarget(target: EventTarget | null): Relation | null {
+    const group = (target as Element | null)?.closest?.<SVGGElement>(
+      "g[data-relation]",
+    );
+    return group ? (this.relations[Number(group.dataset.relation)] ?? null) : null;
+  }
+
+  setSelectedRelation(relation: Relation | null): void {
+    if (this.selectedRelation === relation) return;
+    this.selectedRelation = relation;
+    this.drawRelations();
+  }
+
+  /** Dashed line from a topic to the pointer while the user picks an arrow's target. */
+  showRelationPreview(
+    sourceId: string,
+    clientX: number,
+    clientY: number,
+  ): void {
+    const rect = this.mm.screenRect(sourceId);
+    if (!rect) return;
+    if (!this.previewEl) {
+      this.previewEl = document.createElementNS(SVG_NS, "line");
+      this.previewEl.classList.add("obsmindmap-relation-preview");
+      this.svgEl.appendChild(this.previewEl);
+    }
+    const box = this.svgEl.getBoundingClientRect();
+    const ends = {
+      x1: rect.x + rect.width / 2 - box.x,
+      y1: rect.y + rect.height / 2 - box.y,
+      x2: clientX - box.x,
+      y2: clientY - box.y,
+    };
+    for (const [name, value] of Object.entries(ends)) {
+      this.previewEl.setAttribute(name, String(value));
+    }
+  }
+
+  hideRelationPreview(): void {
+    this.previewEl?.remove();
+    this.previewEl = null;
   }
 
   getNodeElement(nodeId: string): SVGGElement | null {
@@ -409,6 +549,7 @@ export class MarkmapRenderer {
 
   destroy(): void {
     this.unsubFold();
+    this.hideRelationPreview();
     this.svgEl.removeEventListener("click", this.clickHandler, true);
     this.mm.destroy();
     this.selectionStyle.remove();

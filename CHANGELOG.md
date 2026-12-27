@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-27
+
+### Added
+
+- **Relationships Between Topics** (`src/document/relations.ts`, `src/document/ops.ts`, `src/view/relation-curve.ts`, `src/view/renderer.ts`, `src/view/interactions.ts`, `src/view/MindMapView.ts`, `styles.css`): "Add relationship" in the topic menu draws a dashed arrow to any other topic. It is saved as a Markdown link around the topic's name, `[Name](#^id)`, and an Obsidian block ID on the target. Click an arrow and press `Delete` (or tap "Remove" on mobile) to remove it. Links to `#^id` written by hand draw arrows too.
+
+### Changed
+
+- **Block IDs Are Hidden on the Map** (`src/view/renderer.ts`, `src/view/interactions.ts`): A `^id` at the end of a topic no longer shows on the map or in the inline editor. The note keeps it. Endings with digits only, such as `mc ^2`, are still shown as text.
+
+### Fixed
+
+- **Links Named "x"** (`src/document/parser.ts`): A bullet that starts with a link such as `[x](url)` is no longer read as a checked task.
+
 ## [0.3.1] - 2026-12-25
 
 ### Fixed

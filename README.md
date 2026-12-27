@@ -30,6 +30,18 @@ Interactive collapse and expand actions (clicking a node's fold circle, `Cmd/Ctr
 - `<!-- markmap: fold -->` (also parses `<!-- fold -->`) — collapses a single branch.
 - `<!-- markmap: foldAll -->` (also parses `<!-- fold all -->` / `<!-- fold recursively -->`) — collapses a branch and all nested sub-branches recursively.
 
+## Relationships
+
+Arrows between topics are ordinary links to Obsidian block IDs, so they also work in the Markdown view:
+
+```markdown
+- [Ideas](#^k3f9a2)
+  - T-shirts
+    - Own prints ^k3f9a2
+```
+
+Further arrows from the same topic are added after its name as `[→](#^id)` and are not shown as text on the map.
+
 ## Visual Editor Controls
 
 | Action                          | Shortcut / Gesture                                   |
@@ -44,6 +56,8 @@ Interactive collapse and expand actions (clicking a node's fold circle, `Cmd/Ctr
 | Copy / Cut / Paste (Markdown)   | `Cmd/Ctrl+C` / `Cmd/Ctrl+X` / `Cmd/Ctrl+V`           |
 | Undo / Redo                     | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` (`Cmd/Ctrl+Y`)     |
 | Open `[[WikiLink]]`             | Click link (`Cmd/Ctrl+Click` for new tab)            |
+| Add relationship (arrow)        | Right-click a topic, then click the target           |
+| Remove relationship             | Click the arrow, then `Delete` or `Backspace`        |
 | Collapse / expand branch        | Click fold circle (`Cmd/Ctrl+Click` for recursive)   |
 
 On **mobile**, tap any node to select it and show the quick action bar (`+ Child`, `+ Sibling`, `Edit`, `...`), long-press a node for the full action menu (including `Cut` / `Paste as child`), tap empty canvas to deselect, and drag/pinch anywhere to pan and zoom.

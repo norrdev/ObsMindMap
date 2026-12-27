@@ -132,6 +132,17 @@ describe("Markmap v1 renderer compilation & WikiLinks", () => {
     expect(parseMarkmapFrontmatter("---\nmarkmap: true\n---")).toEqual({});
   });
 
+  test("a code block topic with arrows still shows its first line", () => {
+    const doc = parseMarkdown(
+      "# Root\n- [→](#^bb) ^aa\n  ```js\n  ```\n- [b](#^aa) ^bb\n",
+    );
+    const { root } = compileDocToMarkmap(doc);
+    expect(root.children.map((c) => c.content)).toEqual([
+      [{ type: "text", value: "```js" }],
+      [{ type: "text", value: "b" }],
+    ]);
+  });
+
   test("shows a note only for extra lines with text", () => {
     const doc = parseMarkdown("# Root\n\n- a\n\n- b\n\n  Details\n");
     const { root } = compileDocToMarkmap(doc);

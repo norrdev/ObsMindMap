@@ -27,6 +27,53 @@
   opacity: 0.45;
 }
 
+.obsmindmap-container {
+  --obsmindmap-relation: #3b4ba8;
+}
+
+.theme-dark .obsmindmap-container {
+  --obsmindmap-relation: #8b9cf5;
+}
+
+.obsmindmap-container.is-linking .obsmindmap-svg {
+  cursor: crosshair !important;
+}
+
+.obsmindmap-relation {
+  cursor: pointer;
+}
+
+.obsmindmap-relation path,
+.obsmindmap-relation-preview {
+  fill: none;
+  stroke: var(--obsmindmap-relation);
+  stroke-width: 2;
+  stroke-dasharray: 8 4;
+}
+
+.obsmindmap-relation .obsmindmap-relation-hit {
+  stroke: transparent;
+  stroke-width: 16;
+  stroke-dasharray: none;
+  pointer-events: stroke;
+}
+
+.obsmindmap-relation-head {
+  fill: var(--obsmindmap-relation);
+}
+
+.obsmindmap-relation.is-selected {
+  filter: var(--obsmindmap-selection);
+}
+
+.obsmindmap-relation.is-selected .obsmindmap-relation-line {
+  stroke-width: 3;
+}
+
+.obsmindmap-relation-preview {
+  pointer-events: none;
+}
+
 .obsmindmap-inline-editor {
   position: absolute;
   z-index: 20;

@@ -1,9 +1,11 @@
-import { Menu } from "obsidian";
+import { Menu, Notice } from "obsidian";
 import {
   findNodeLocation,
+  getTopicName,
   isDescendant,
   type DropPosition,
 } from "../document/ops.ts";
+import type { Relation } from "../document/relations.ts";
 import type { MindMapDoc } from "../document/types.ts";
 import {
   computeDropPosition,
@@ -23,6 +25,8 @@ export interface InteractionCallbacks {
   onEditText: (nodeId: string, newText: string) => void;
   onDelete: (nodeId: string) => void;
   onMove: (sourceId: string, targetId: string, position: DropPosition) => void;
+  onAddRelation: (sourceId: string, targetId: string) => void;
+  onRemoveRelation: (relation: Relation) => void;
   onToggleCheckbox: (nodeId: string) => void;
   onRemoveCheckbox: (nodeId: string) => void;
   onCopy: (nodeId: string) => Promise<void>;
@@ -60,6 +64,11 @@ export class InteractionController {
   private selectedNodeId: string | null = null;
   private mobileActionBar: HTMLDivElement | null = null;
   private mobileSiblingBtn: HTMLButtonElement | null = null;
+  private mobileRemoveBtn: HTMLButtonElement | null = null;
+
+  private selectedRelation: Relation | null = null;
+  /** Topic the new arrow starts from, while the user picks its target */
+  private linkSourceId: string | null = null;
 
   private editorEl: HTMLTextAreaElement | null = null;
   private editorContainerEl: HTMLElement | null = null;
@@ -128,6 +137,8 @@ export class InteractionController {
 
     // Ignore fold toggles, checkboxes, note dots, and links (handled by markmap / renderer)
     if (this.isInteractiveTarget(e)) {
+      // Folding may hide the selected arrow, and Delete must not remove it unseen
+      this.selectRelation(null);
       return;
     }
 
@@ -135,9 +146,62 @@ export class InteractionController {
     if (nodeId) {
       this.cb.onSelect(nodeId);
       this.container.focus({ preventScroll: true });
-    } else {
-      this.cb.onSelect(null);
+      return;
     }
+
+    this.cb.onSelect(null);
+    const relation = this.renderer.getRelationFromTarget(e.target);
+    if (relation) {
+      this.selectRelation(relation);
+      this.container.focus({ preventScroll: true });
+    }
+  };
+
+  private selectRelation(relation: Relation | null): void {
+    this.selectedRelation = relation;
+    this.renderer.setSelectedRelation(relation);
+    this.updateMobileActionBar();
+  }
+
+  private startLink(sourceId: string): void {
+    this.cancelLink();
+    this.linkSourceId = sourceId;
+    this.container.classList.add("is-linking");
+    // On the container, so it runs before clicks reach links, checkboxes and fold circles
+    this.container.addEventListener("click", this.handleLinkClick, true);
+    this.svgEl.addEventListener("pointermove", this.handleLinkMove);
+    this.container.focus({ preventScroll: true });
+    if (this.isMobile) new Notice("Tap the topic the arrow should point to.");
+  }
+
+  private cancelLink(): void {
+    if (!this.linkSourceId) return;
+    this.linkSourceId = null;
+    this.container.classList.remove("is-linking");
+    this.container.removeEventListener("click", this.handleLinkClick, true);
+    this.svgEl.removeEventListener("pointermove", this.handleLinkMove);
+    this.renderer.hideRelationPreview();
+  }
+
+  private handleLinkMove = (e: PointerEvent): void => {
+    if (this.linkSourceId && e.pointerType !== "touch") {
+      this.renderer.showRelationPreview(
+        this.linkSourceId,
+        e.clientX,
+        e.clientY,
+      );
+    }
+  };
+
+  private handleLinkClick = (e: MouseEvent): void => {
+    // The toolbar still works while picking, for example to zoom out
+    if (!this.svgEl.contains(e.target as Node)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceId = this.linkSourceId;
+    const targetId = this.getNodeIdFromEvent(e);
+    this.cancelLink();
+    if (sourceId && targetId) this.cb.onAddRelation(sourceId, targetId);
   };
 
   private handleSvgDblClick = (e: MouseEvent): void => {
@@ -172,6 +236,7 @@ export class InteractionController {
     nodeId: string,
     position: { x: number; y: number },
   ): void {
+    this.cancelLink();
     this.cb.onSelect(nodeId);
 
     const doc = this.cb.getDoc();
@@ -199,6 +264,12 @@ export class InteractionController {
         .setTitle("Edit")
         .setIcon("pencil")
         .onClick(() => this.startInlineEdit(nodeId)),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Add relationship")
+        .setIcon("spline")
+        .onClick(() => this.startLink(nodeId)),
     );
     menu.addSeparator();
     if (!isRoot) {
@@ -255,7 +326,7 @@ export class InteractionController {
 
   setSelectedNode(nodeId: string | null): void {
     this.selectedNodeId = nodeId;
-    this.updateMobileActionBar();
+    this.selectRelation(null);
   }
 
   private createMobileActionBar(): void {
@@ -291,20 +362,40 @@ export class InteractionController {
       this.openNodeMenu(nodeId, { x: rect.left, y: rect.top });
     });
 
+    this.mobileRemoveBtn = document.createElement("button");
+    this.mobileRemoveBtn.type = "button";
+    this.mobileRemoveBtn.textContent = "Remove";
+    this.mobileRemoveBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.removeSelectedRelation();
+    });
+    bar.appendChild(this.mobileRemoveBtn);
+
     this.mobileActionBar = bar;
     this.container.appendChild(bar);
   }
 
+  private removeSelectedRelation(): void {
+    const relation = this.selectedRelation;
+    if (!relation) return;
+    this.selectRelation(null);
+    this.cb.onRemoveRelation(relation);
+  }
+
   private updateMobileActionBar(): void {
     if (!this.mobileActionBar) return;
-    if (!this.isMobile || !this.selectedNodeId || this.editingNodeId !== null) {
+    const hasSelection = this.selectedNodeId || this.selectedRelation;
+    if (!this.isMobile || !hasSelection || this.editingNodeId !== null) {
       this.mobileActionBar.style.display = "none";
       return;
     }
 
-    if (this.mobileSiblingBtn) {
-      const isRoot = this.selectedNodeId === this.cb.getDoc().root.id;
-      this.mobileSiblingBtn.style.display = isRoot ? "none" : "";
+    const isRoot = this.selectedNodeId === this.cb.getDoc().root.id;
+    for (const btn of this.mobileActionBar.querySelectorAll("button")) {
+      const isShown =
+        (btn === this.mobileRemoveBtn) === (this.selectedRelation !== null) &&
+        !(btn === this.mobileSiblingBtn && isRoot);
+      btn.style.display = isShown ? "" : "none";
     }
     this.mobileActionBar.style.display = "flex";
   }
@@ -320,10 +411,11 @@ export class InteractionController {
     const nodeG = this.renderer.getNodeElement(nodeId);
     if (!this.isMobile && !screenRect && !nodeG) return;
 
+    const name = getTopicName(doc, loc.node);
     const containerRect = this.container.getBoundingClientRect();
     const textarea = document.createElement("textarea");
     textarea.className = "obsmindmap-inline-editor";
-    textarea.value = loc.node.text;
+    textarea.value = name;
     textarea.rows = 1;
 
     let nodeTop = 8;
@@ -341,7 +433,7 @@ export class InteractionController {
       const desiredWidth = Math.max(
         260,
         nodeRect.width + 48,
-        Math.min(520, loc.node.text.length * 8 + 32),
+        Math.min(520, name.length * 8 + 32),
       );
       const width = Math.min(maxWidth, desiredWidth);
       const left = Math.max(
@@ -376,7 +468,7 @@ export class InteractionController {
       finished = true;
       const value = textarea.value.replace(/\r?\n/g, " ").trim();
       this.cleanupEditor();
-      if (value !== loc.node.text) {
+      if (value !== name) {
         this.cb.onEditText(nodeId, value);
       }
       this.container.focus({ preventScroll: true });
@@ -467,6 +559,21 @@ export class InteractionController {
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (this.editingNodeId !== null) return;
 
+    if (e.key === "Escape" && (this.linkSourceId || this.selectedRelation)) {
+      e.preventDefault();
+      this.cancelLink();
+      this.selectRelation(null);
+      return;
+    }
+    if (
+      this.selectedRelation &&
+      (e.key === "Delete" || e.key === "Backspace")
+    ) {
+      e.preventDefault();
+      this.removeSelectedRelation();
+      return;
+    }
+
     const intent = resolveKeyboardIntent(
       e,
       this.cb.getDoc(),
@@ -474,6 +581,7 @@ export class InteractionController {
     );
     if (!intent) return;
     e.preventDefault();
+    this.cancelLink();
 
     switch (intent.type) {
       case "undo":
@@ -549,6 +657,8 @@ export class InteractionController {
       this.cancelLongPress();
       return;
     }
+    // Picking an arrow's target: the click decides, and dragging pans the map
+    if (this.linkSourceId) return;
 
     if (e.pointerType === "touch") {
       this.longPressTriggered = false;
@@ -706,7 +816,8 @@ export class InteractionController {
 
     const ghost = document.createElement("div");
     ghost.className = "obsmindmap-drag-ghost";
-    ghost.textContent = loc?.node.text || "Moving node";
+    ghost.textContent =
+      (loc && getTopicName(doc, loc.node)) || "Moving node";
     this.ghostEl = ghost;
     this.container.appendChild(ghost);
   }
@@ -779,10 +890,12 @@ export class InteractionController {
   destroy(): void {
     this.cancelLongPress();
     this.cancelInlineEdit();
+    this.cancelLink();
     this.endDragVisuals();
     this.mobileActionBar?.remove();
     this.mobileActionBar = null;
     this.mobileSiblingBtn = null;
+    this.mobileRemoveBtn = null;
     this.dropIndicatorEl.remove();
     this.svgEl.removeEventListener("click", this.handleSvgClick);
     this.svgEl.removeEventListener("dblclick", this.handleSvgDblClick, true);
